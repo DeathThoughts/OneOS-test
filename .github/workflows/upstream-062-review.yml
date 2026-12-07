@@ -28,7 +28,8 @@ jobs:
           git fetch --no-tags https://github.com/fahadalijaved/OneOS.git refs/heads/main
           git cat-file -e "$upstream^{commit}"
           git cat-file -e "$previous^{commit}"
-          git checkout --detach "$base"
+          synthetic=$(git commit-tree "$base^{tree}" -p "$previous" -m "Temporary 0.5.46 delta replay base (not for promotion)")
+          git checkout --detach "$synthetic"
           out="$RUNNER_TEMP/merge-review"
           mkdir -p "$out"
           git diff --name-status "$previous" "$upstream" > "$out/upstream-046-to-062.tsv"
