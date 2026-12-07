@@ -1,0 +1,74 @@
+name: Isolated upstream 0.5.62 merge review
+on:
+  push:
+    branches: [integration/upstream-0.5.62-review]
+    paths: [.github/workflows/upstream-062-review.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Compare exact fork and upstream and attempt isolated merge
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config core.hooksPath /dev/null
+          git config user.name 'OneOS merge review'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          base=69b9689c92079f96bf822f7783277eaa5969c04b
+          previous=7d65defdd1245708b71312b77eaeeb203ac4d4b7
+          upstream=3b3b7ee8e3e2e3da11d9c4e881a9045102e7a012
+          git fetch --no-tags https://github.com/fahadalijaved/OneOS.git refs/heads/main
+          git cat-file -e "$upstream^{commit}"
+          git cat-file -e "$previous^{commit}"
+          git checkout --detach "$base"
+          out="$RUNNER_TEMP/merge-review"
+          mkdir -p "$out"
+          git diff --name-status "$previous" "$upstream" > "$out/upstream-046-to-062.tsv"
+          git log --oneline "$previous..$upstream" > "$out/upstream-versions.txt"
+          git diff --stat "$previous" "$upstream" > "$out/upstream-stat.txt"
+          git merge --no-ff --no-commit "$upstream" > "$out/merge.log" 2>&1 || true
+          git status --short > "$out/merge-status.txt"
+          git diff --name-only --diff-filter=U > "$out/conflicts.txt"
+          git ls-files -u > "$out/unmerged-index.txt"
+          if test -s "$out/conflicts.txt"; then
+            echo "Conflicts: $(wc -l < "$out/conflicts.txt")"
+            cat "$out/conflicts.txt"
+            git diff --cc > "$out/conflict-diff.txt"
+            # Preserve each side of text conflicts for offline resolution.
+            python3 - "$out" <<'PY'
+          import pathlib, subprocess, sys
+          out = pathlib.Path(sys.argv[1])
+          for i, p in enumerate((out / 'conflicts.txt').read_text().splitlines()):
+              d = out / 'stages' / str(i)
+              d.mkdir(parents=True, exist_ok=True)
+              (d / 'path.txt').write_text(p)
+              for stage in (1, 2, 3):
+                  q = subprocess.run(['git','show',f':{stage}:{p}'],capture_output=True)
+                  if q.returncode == 0 and b'\x00' not in q.stdout and len(q.stdout) <= 2000000:
+                      (d / f'stage-{stage}.txt').write_bytes(q.stdout)
+          PY
+            echo "Manual resolution required; no branch was promoted." >> "$GITHUB_STEP_SUMMARY"
+          elif git rev-parse -q --verify MERGE_HEAD >/dev/null; then
+            git diff --cached --stat > "$out/merged-stat.txt"
+            git commit -m "Review merge upstream OneOS 0.5.62"
+            git bundle create "$out/candidate.bundle" HEAD
+            git rev-parse HEAD > "$out/candidate-sha.txt"
+            echo "Clean candidate prepared, not promoted." >> "$GITHUB_STEP_SUMMARY"
+          else
+            cat "$out/merge.log"
+            exit 1
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: oneos-upstream-062-merge-review
+          path: ${{ runner.temp }}/merge-review/
+          retention-days: 7
+          if-no-files-found: error
