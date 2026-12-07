@@ -28,14 +28,17 @@ jobs:
           git fetch --no-tags https://github.com/fahadalijaved/OneOS.git refs/heads/main
           git cat-file -e "$upstream^{commit}"
           git cat-file -e "$previous^{commit}"
-          synthetic=$(git commit-tree "$base^{tree}" -p "$previous" -m "Temporary 0.5.46 delta replay base (not for promotion)")
-          git checkout --detach "$synthetic"
+          cp scripts/review-upstream-062-conflicts.py "$RUNNER_TEMP/review-upstream-062-conflicts.py"
+          git checkout --detach "$base"
           out="$RUNNER_TEMP/merge-review"
           mkdir -p "$out"
           git diff --name-status "$previous" "$upstream" > "$out/upstream-046-to-062.tsv"
           git log --oneline "$previous..$upstream" > "$out/upstream-versions.txt"
           git diff --stat "$previous" "$upstream" > "$out/upstream-stat.txt"
           git merge --no-ff --no-commit "$upstream" > "$out/merge.log" 2>&1 || true
+          git diff --name-only --diff-filter=U > "$out/original-conflicts.txt"
+          python3 "$RUNNER_TEMP/review-upstream-062-conflicts.py" | tee "$out/resolved.txt"
+          git diff --cached --binary "$base" > "$out/staged-candidate.patch"
           git status --short > "$out/merge-status.txt"
           git diff --name-only --diff-filter=U > "$out/conflicts.txt"
           git ls-files -u > "$out/unmerged-index.txt"
