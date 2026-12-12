@@ -14,6 +14,7 @@ import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Test
@@ -1310,14 +1311,22 @@ class StageScriptTest {
         fr.props["ro.product.device"] = profile.codename
         fr.props["ro.soc.model"] = profile.socModel
         fr.writeProps()
-        // The profile's own images, not every SDK 37 one: 0.5.71 added the Android 18 GSI and the OxygenOS 17 Pad image,
-        // which the S26 FE does not offer.
-        for (choice in profile.choices) {
-            val image = Images.byId(choice.imageId)!!
-            assertEquals(choice.imageId, 37, image.sdk)
-            val stager = Stager(fr, profile, image.id)
-            stager.ok(stager.begin("keep"))
-            refused(stager.begin("keep", PackageSets.ID_OXYGEN16), "is not the file set")
+        // Match the explicit S26 FE compatibility policy in ProfilesTest, and
+        // exercise both acceptance of eligible images and refusal of excluded ones.
+        val excluded = setOf(Images.ID_COLOROS17_PYB110, Images.ID_OXYGEN17_PAD, Images.ID_ANDROID18_GSI)
+        for (image in Images.ALL.filter { it.sdk == 37 }) {
+            if (image.id in excluded) {
+                assertNull(profile.choice(image.id))
+                refused(
+                    fr.run(RootScript.Verb.BEGIN, "keep", profile.id, image.id, PackageSets.ID_OXYGEN16, "4"),
+                    "does not run ${image.id}",
+                )
+            } else {
+                assertNotNull("missing S26 FE choice for ${image.id}", profile.choice(image.id))
+                val stager = Stager(fr, profile, image.id)
+                stager.ok(stager.begin("keep"))
+                refused(stager.begin("keep", PackageSets.ID_OXYGEN16), "is not the file set")
+            }
         }
         refused(
             fr.run(RootScript.Verb.BEGIN, "keep", profile.id, Images.ID_OXYGEN16, PackageSets.ID_OXYGEN16, "4"),
