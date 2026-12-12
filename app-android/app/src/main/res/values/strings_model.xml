@@ -4,12 +4,16 @@
          ModelStringsTest keeps them equal to the model. Translate in values-<lang>/strings_model.xml. -->
     <string name="image_desc_coloros17_findn6">OPPO\'s global system from the Find N6, with Google Play, Live Alerts and the Dynamic Island.</string>
     <string name="image_desc_coloros17_findx9u_in_1105">OPPO\'s newer global build from the Find X9 Ultra, with OPPO\'s latest fixes. Untested: try it and send a report.</string>
+    <string name="image_desc_coloros17_twinity4c">The OnePlus 13T\'s China ColorOS 17, ported to the Galaxy S23. Untested. No Google apps.</string>
+    <string name="image_desc_coloros17_pyb110">OnePlus 16 China ColorOS, for a Galaxy S23 trial. Untested on a phone.</string>
     <string name="image_desc_pixel11fold_yogi">Google\'s system from the Pixel 11 Fold, with Google Play and Google\'s apps.</string>
     <string name="image_desc_pixel11pro_kodiak">Google\'s system from the Pixel 11 Pro, with Google Play and Google\'s apps.</string>
     <string name="image_desc_pixel9proxl_komodo">Google\'s system from the Pixel 9 Pro XL, with Google Play and Google\'s apps.</string>
     <string name="image_desc_infinityx41_findx9u">A custom Android 17 system made for the Find X9 Ultra, with Google Play and Google\'s apps.</string>
     <string name="image_desc_hyperos_lhasa">Xiaomi\'s system from the Xiaomi 18 Fold. No Google apps.</string>
     <string name="image_desc_hyperos_hongkong">Xiaomi\'s HyperOS 4 global build. With Google apps.</string>
+    <string name="image_desc_hyperos_popsicle">Xiaomi\'s system from the Xiaomi 17 Pro Max. Untested on the Galaxy S23.</string>
+    <string name="image_desc_hyperos_madrid">Xiaomi\'s HyperOS OS4.0.30.0.XEOCNXM on the base Galaxy S23. Untested.</string>
     <string name="image_desc_nothingos5_metroid">Nothing\'s system from the A024 (Metroid). With Google apps.</string>
     <string name="image_desc_nothingos5_asteroids">Nothing\'s system from the Phone (3a), for the Galaxy A series. With Google apps.</string>
     <string name="image_desc_oxygenos16_cph2745">OnePlus\'s Android 16 system, for phones on One UI 8. Experimental. With Google apps.</string>
