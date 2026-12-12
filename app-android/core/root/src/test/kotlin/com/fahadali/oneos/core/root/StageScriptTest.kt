@@ -1310,7 +1310,11 @@ class StageScriptTest {
         fr.props["ro.product.device"] = profile.codename
         fr.props["ro.soc.model"] = profile.socModel
         fr.writeProps()
-        for (image in Images.ALL.filter { it.sdk == 37 && it.id != Images.ID_COLOROS17_PYB110 }) {
+        // The profile's own images, not every SDK 37 one: 0.5.71 added the Android 18 GSI and the OxygenOS 17 Pad image,
+        // which the S26 FE does not offer.
+        for (choice in profile.choices) {
+            val image = Images.byId(choice.imageId)!!
+            assertEquals(choice.imageId, 37, image.sdk)
             val stager = Stager(fr, profile, image.id)
             stager.ok(stager.begin("keep"))
             refused(stager.begin("keep", PackageSets.ID_OXYGEN16), "is not the file set")
