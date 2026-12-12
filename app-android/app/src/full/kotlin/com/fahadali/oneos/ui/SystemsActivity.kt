@@ -740,19 +740,7 @@ class SystemsFragment : Fragment() {
         }
     }
 
-    private fun familyName(family: SystemFamily?, fallback: String): String = when (family) {
-        SystemFamily.COLOROS -> "ColorOS"
-        SystemFamily.HYPEROS -> "HyperOS"
-        SystemFamily.PIXEL -> "Pixel"
-        SystemFamily.PIXELOS -> "PixelOS"
-        SystemFamily.INFINITYX -> "Infinity-X"
-        SystemFamily.NOTHING -> "Nothing OS"
-        SystemFamily.OXYGENOS -> "OxygenOS"
-        SystemFamily.ORIGINOS -> "OriginOS"
-        SystemFamily.LINEAGE -> "LineageOS"
-        SystemFamily.ONEUI -> "One UI"
-        null -> fallback
-    }
+    private fun familyName(family: SystemFamily?, fallback: String): String = family?.label ?: fallback
 
     private data class CatalogEntry(
         val name: String, val image: ImageRef?, val art: Int, val supported: Boolean,

@@ -10,7 +10,21 @@ import java.util.Locale
  * packages too, and its updater, com.infinity.updater, tells it apart.
  */
 /** PIXELOS (0.5.35): the PixelOS custom ROM, its own system (card, artwork, guest data), never Google's Pixel builds. */
-enum class SystemFamily { COLOROS, PIXEL, INFINITYX, HYPEROS, NOTHING, OXYGENOS, ORIGINOS, LINEAGE, ONEUI, PIXELOS }
+enum class SystemFamily(
+    /** The family's name as the catalog groups it (0.5.38-fork carousel); kept here because brand names live only in the model. */
+    val label: String,
+) {
+    COLOROS("ColorOS"),
+    PIXEL("Pixel"),
+    INFINITYX("Infinity-X"),
+    HYPEROS("HyperOS"),
+    NOTHING("Nothing OS"),
+    OXYGENOS("OxygenOS"),
+    ORIGINOS("OriginOS"),
+    LINEAGE("LineageOS"),
+    ONEUI("One UI"),
+    PIXELOS("PixelOS"),
+}
 
 /**
  * One OneOS OS image as friends download it (an archive of the ext4 system
