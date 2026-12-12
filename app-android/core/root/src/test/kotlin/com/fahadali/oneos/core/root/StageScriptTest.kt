@@ -2044,7 +2044,9 @@ class StageScriptTest {
     fun nowPlayingChoiceIsScopedToPixel18() = eachShell { fr ->
         val s = Stager(fr)
         s.prepare()
-        val launch = listOf("session", s.code, "0123456789abcdef", "0", "1", "0", "0", "0", "1", "0", "1")
+        // The fork's launch carries the battery limits and its own flags (patchAuto, guestVulkan, shareFiles, scheduler
+        // trials, mediaChip) before Now Playing, the 17th; mediaChip is "1" because root refuses "0" off One UI 9.5.
+        val launch = listOf("session", s.code, "0123456789abcdef", "0", "1", "0", "0", "0", "1", "30", "420", "0", "0", "0", "0", "1")
         val verb = RootScript.Verb.LAUNCH
         assertTrue(RootScript.problems(verb, launch + "2").isNotEmpty())
         assertTrue(RootScript.problems(verb, launch + "1" + "0").isNotEmpty())
