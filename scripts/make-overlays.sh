@@ -190,6 +190,18 @@ BUILDS = [
         "service.incremental.so": "308015cd20592c7bce245a816fb13e045336ef659c326b3107a3bc86c40328ff",
         "crashrecovery-aosp.capex": "cc082be9ba96bcf361c11f7e6d6f23cf2e2abff7f118c855c0f0590e6fdee6b6",
     }, [("vold", 0xdf7b, NAME), ("vold", 0x64aa4, TRY_START), ("service.incremental.so", 0x64480, NAME)]),
+    # LineageOS 24.0 for the Galaxy S23 itself (dm1q nightly 2026-12-10, CP2A.260605.016, image
+    # lineage24-dm1q): vold has its own layout, start() takes its only "\0vold\0" at 0xe001
+    # (adrp + add at 0x63188; the other 9 references are log tags around 0xa0d3c) and try_start's
+    # tbz w19, #0, +0xd4 (the binary's only one) is at 0x62b74; service.incremental.so has the
+    # infiniti build's string offset (0x64480, lookups at 0xbc51c and 0xbea7c) in other bytes.
+    # Its compressed crashrecovery APEX (com.android.crashrecovery.capex) has AOSP's
+    # RescueParty.isDisabled (persist.sys.disable_rescue, persist.sys.enable_rescue).
+    ("LineageOS 24.0 CP2A.260605.016 (dm1q)", {
+        "vold": "4a1b9cb59bc0784d9222469e5d576fcb13ca429be7122a5d25bf50f41e970d3e",
+        "service.incremental.so": "2f21b3c97be2edee00718e85048d80b583b1b31dd31a531bafd91d2d49cbeb27",
+        "crashrecovery-aosp.capex": "4c88ffb0e99343896f4c444c0d1a608bae2939c843634fbee964daafc831cfed",
+    }, [("vold", 0xe001, NAME), ("vold", 0x62b74, TRY_START), ("service.incremental.so", 0x64480, NAME)]),
     # HyperOS OS4.0 (Xiaomi lhasa, 2026-10): start() takes "vold" at 0xf3fd
     # (adrp 0xf000 + add 0x3fd at 0x6e8f4, the binary's only "\0vold\0"),
     # try_start's tbz w19, #0, +0xd4 is at 0x6e2d4, and service.incremental.so
