@@ -5,7 +5,6 @@ import com.fahadali.oneos.R
 import android.content.Context
 import android.os.SystemClock
 import com.fahadali.oneos.BuildConfig
-import com.fahadali.oneos.R
 import com.fahadali.oneos.core.device.FactProbe
 import com.fahadali.oneos.core.model.ApkSeries
 import com.fahadali.oneos.core.model.ClassPath

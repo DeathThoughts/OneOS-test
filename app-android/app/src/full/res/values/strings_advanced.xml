@@ -487,4 +487,6 @@
     <string name="guest_fp_clear_action">Remove</string>
     <string name="guest_fp_clear_done">Fingerprints added in other systems were removed. Your One UI fingerprints stay.</string>
     <string name="guest_fp_clear_failed">Could not remove them: %1$s</string>
+    <string name="advanced_share_files_title">Share my files with other systems</string>
+    <string name="advanced_share_files_summary">Shows One UI\'s DCIM, Pictures, Download, Documents, Movies and Music inside the other system. Apps there can change and delete these files, as in One UI. Off: each system keeps its own empty storage.</string>
 </resources>

@@ -98,4 +98,5 @@
     <string name="systems_mirror_sourceforge">SourceForge: the nearest mirror, resumable</string>
     <string name="systems_mirror_drive">Google Drive: the OneOS folder (often faster)</string>
     <string name="systems_mirror_gofile">gofile: the OneOS folder</string>
+    <string name="systems_download_drive">Download from Google Drive</string>
 </resources>
