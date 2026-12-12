@@ -1310,10 +1310,22 @@ class StageScriptTest {
         fr.props["ro.product.device"] = profile.codename
         fr.props["ro.soc.model"] = profile.socModel
         fr.writeProps()
-        for (image in Images.ALL.filter { it.sdk == 37 && it.id != Images.ID_COLOROS17_PYB110 }) {
-            val stager = Stager(fr, profile, image.id)
-            stager.ok(stager.begin("keep"))
-            refused(stager.begin("keep", PackageSets.ID_OXYGEN16), "is not the file set")
+        // Match the explicit S26 FE compatibility policy in ProfilesTest, and
+        // exercise both acceptance of eligible images and refusal of excluded ones.
+        val excluded = setOf(Images.ID_COLOROS17_PYB110, Images.ID_OXYGEN17_PAD, Images.ID_ANDROID18_GSI)
+        for (image in Images.ALL.filter { it.sdk == 37 }) {
+            if (image.id in excluded) {
+                assertNull(profile.choice(image.id))
+                refused(
+                    fr.run(RootScript.Verb.BEGIN, "keep", profile.id, image.id, PackageSets.ID_OXYGEN16, "4"),
+                    "does not run ${image.id}",
+                )
+            } else {
+                assertNotNull("missing S26 FE choice for ${image.id}", profile.choice(image.id))
+                val stager = Stager(fr, profile, image.id)
+                stager.ok(stager.begin("keep"))
+                refused(stager.begin("keep", PackageSets.ID_OXYGEN16), "is not the file set")
+            }
         }
         refused(
             fr.run(RootScript.Verb.BEGIN, "keep", profile.id, Images.ID_OXYGEN16, PackageSets.ID_OXYGEN16, "4"),
