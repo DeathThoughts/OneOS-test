@@ -93,12 +93,20 @@ internal object FixActions {
                 Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", SwitchGates.OLD_SWITCHER_PACKAGE, null)),
                 Intent(Settings.ACTION_MANAGE_APPLICATIONS_SETTINGS),
             )
-            FixAction.RESTORE -> LogJob.recover(a)
+            // 0.5.59 (owner, A36 after a reboot mid-session: "very confusing and annoying"): the restore runs, then the
+            // check again, so the screen moves on instead of showing the same block; on the setup screen the update
+            // goes on by itself (SetupProgressActivity).
+            FixAction.RESTORE -> {
+                toast(a, a.getString(R.string.restore_running))
+                LogJob.recover(a) { ok ->
+                    if (!ok) toast(a, LogJob.state.message ?: a.getString(R.string.restore_failed))
+                    Readiness.tick(a, force = true)
+                }
+            }
             FixAction.FREE_UP_SPACE -> a.startActivity(Intent(a, OldStagesActivity::class.java))
             FixAction.CHOOSE_SYSTEM, FixAction.CHOOSE_FILE, FixAction.SET_UP_AGAIN -> a.startActivity(Intent(a, SystemsActivity::class.java))
             FixAction.DOWNLOAD_AGAIN -> {
-                val url = image?.mirrorUrl ?: image?.downloadUrl
-                if (url != null) open(a, Intent(Intent.ACTION_VIEW, Uri.parse(url)).addCategory(Intent.CATEGORY_BROWSABLE)) else a.startActivity(Intent(a, SystemsActivity::class.java))
+                if (image != null) SystemsNav.download(a, image) else a.startActivity(Intent(a, SystemsActivity::class.java))
             }
             FixAction.APP_UPDATE -> confirmAppUpdate(a)
             FixAction.TURN_OFF_TOOL_APP -> confirmToolAppOff(a, com.fahadali.oneos.session.LaunchJob.state.message, null)
@@ -106,7 +114,10 @@ internal object FixActions {
             FixAction.SET_UP -> setUp(a)
             FixAction.SEND_PHONE_DETAILS -> a.startActivity(Intent(a, RunTestsActivity::class.java))
             FixAction.SEND_REPORT -> {
-                val zip = LogJob.latestZip(a)
+                // 0.5.56: a setup failure newer than the last session's logs gets a new report (the tests, which carry
+                // app/setup_failed.txt); the older logs said nothing about it.
+                val failure = com.fahadali.oneos.probe.SetupFailureLog.recent(a)
+                val zip = LogJob.latestZip(a)?.takeIf { z -> failure == null || z.lastModified() >= failure.lastModified() }
                 if (zip != null) {
                     a.startActivity(Intent(a, FindingsActivity::class.java).putExtra(FindingsActivity.EXTRA_ZIP, zip.path))
                 } else {
@@ -161,7 +172,7 @@ internal object FixActions {
         val set = profile.choice(image.id)?.packageSetId?.let { PackageSets.byId(it) }
         val plan = SetupPlan.decide(r.status, image, profile, BuildConfig.VERSION_CODE, hasDownload = true)
         val msg = buildString {
-            append(a.getString(R.string.confirm_new_setup_msg, Units.bytes(SpaceRule.toStage(image, set))))
+            append(a.getString(R.string.confirm_new_setup_msg, Units.bytes(SpaceRule.toStage(image, set) + if (SessionPrefs.source(a) == SessionPrefs.Source.DOWNLOAD) image.gzBytes else 0L)))
             when {
                 plan == null -> Unit
                 plan.keepsData -> append("\n\n").append(a.getString(R.string.confirm_setup_keep_data, image.name))
@@ -224,9 +235,12 @@ internal object FixActions {
                     }
                     .setNegativeButton(android.R.string.cancel, null)
                     .show()
+            // 0.5.62 (S22 One UI 9.5 beta 1 -> beta 2, Wigetta: "keeps showing choose the One UI 9.5 download"): the new
+            // image is not on the phone yet, so its download choices open (Download in OneOS, I have the file), as
+            // Download again does. The systems screen it opened before showed the same card and button: a loop.
             else -> {
                 toast(a, a.getString(R.string.confirm_choose_download, system))
-                a.startActivity(Intent(a, SystemsActivity::class.java))
+                SystemsNav.download(a, image)
             }
         }
     }

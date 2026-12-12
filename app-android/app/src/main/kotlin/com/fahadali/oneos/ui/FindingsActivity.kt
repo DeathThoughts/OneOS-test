@@ -153,9 +153,11 @@ class FindingsFragment : PreferenceFragmentCompat() {
         val folder = ProbeSession.folderOf(zip)
 
         val bundle = category(getString(if (logs) R.string.logs_cat_bundle else R.string.findings_cat_bundle))
+        // The fork uses its GitHub issue report screen, which is always available.
         bundle.row(
             getString(if (logs) R.string.logs_send_title else R.string.findings_send_title),
             getString(if (logs) R.string.logs_send_summary else R.string.findings_send_summary),
+            onClick = { startActivity(SendReportActivity.intent(requireContext(), zip)) },
         )
         bundle.row(zip.name, Units.bytes(zip.length()))
 

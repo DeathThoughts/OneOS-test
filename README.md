@@ -65,7 +65,7 @@ by item and per app version, is in
 | Guest system | Home screen reached on |
 | --- | --- |
 | ColorOS 17, Find N6 build | Galaxy Z Fold8 Ultra, Z Fold8, Z Fold7, Z Fold6, Z Fold5 |
-| ColorOS 17, Find X9 Ultra IN (global) build | Galaxy S26 Ultra, S26+, S26 (both chips each), S25 Ultra, S25+, S25, S25 Edge, S24 Ultra, S24 (both chips), S23 Ultra, S23+, S23, Z Flip7, Z Flip6, Z Flip5, A57, A56, A55 5G, A54 5G, A36, A35 5G, A34 5G, A27, A26, A17, A17 5G, A16 4G, A16 5G, A15, A07 |
+| ColorOS 17, Find X9 Ultra IN (global) build | Galaxy S26 Ultra, S26+, S26 (both chips each), S25 Ultra, S25+, S25, S25 Edge, S24 Ultra, S24 (both chips), S23 Ultra, S23+, S23, Z Flip7, Z Flip6, Z Flip5, A57, A56, A55 5G, A54 5G, A37 5G, A36, A35 5G, A34 5G, A27, A26, A17, A17 5G, A16 4G, A16 5G, A15, A07 |
 | Pixel 11 Fold | Galaxy Z Fold8 Ultra, Z Fold8 |
 | Pixel 11 Pro | Galaxy S26 Ultra, S26+ (both chips) |
 | Pixel 9 Pro XL | Galaxy S25 Ultra, S25, S24 Ultra, S24, S24 FE, S23 Ultra, S23+, S23, Z Flip5, A57, A56 |
@@ -329,8 +329,9 @@ patch payloads and issue reporting.
   system OneOS runs from 0.4.27, unchanged, with OneOS's own framework patches.
 - **[OneUIProject](https://github.com/OneUIProject)**: SESL, oneui-design and
   oneui-icons (MIT) give the app its One UI look.
-- **[Josh Skinner (@thatjoshguy67)](https://github.com/thatjoshguy67)**: Galaxy
-  Z Fold8 support ([pull request #1](https://github.com/fahadalijaved/OneOS/pull/1)):
+- **[Josh Skinner (@thatjoshguy67)](https://github.com/thatjoshguy67)**: the OneOS app's One UI 9
+  look, its cards and screen design; One UI 9.5 on the Fold8 (its SystemUI, Settings and Home, and the
+  Headline switch); and Galaxy Z Fold8 support ([pull request #1](https://github.com/fahadalijaved/OneOS/pull/1)):
   the Fold8's Find N6 ColorOS set, its cover display, Quick Settings, AOD, widgets,
   Pocket Studio and Google fixes, and Samsung's hinge sensor for half-folded
   postures and the open/close animations in ColorOS and Pixel, which the Z Fold8
@@ -347,9 +348,24 @@ patch payloads and issue reporting.
   devices paired there ([pull request #298](https://github.com/fahadalijaved/OneOS/pull/298)).
 - **[@bidaighrissi1-stack](https://github.com/bidaighrissi1-stack)**: the Galaxy M36 5G profile
   ([pull request #327](https://github.com/fahadalijaved/OneOS/pull/327)).
+- **[@Energobro](https://github.com/Energobro)**: Galaxy S24 FE (Exynos) and ColorOS fixes: screen
+  recording, rounded corners and the camera cutout, audio with an EQ screen, camera, proximity, charging and
+  fingerprint ([pull request #355](https://github.com/fahadalijaved/OneOS/pull/355), 0.5.37).
+- **[@ankaserdev](https://github.com/ankaserdev)**: Bluetooth audio on the Galaxy S24 Ultra with the Pixel,
+  PixelOS, LineageOS and Infinity-X systems ([pull request #358](https://github.com/fahadalijaved/OneOS/pull/358), 0.5.38).
+- **[@jinkun1998](https://github.com/jinkun1998)**: Galaxy Z Fold4 support with OxygenOS 16 and the dual-panel
+  backlight bridge ([pull request #361](https://github.com/fahadalijaved/OneOS/pull/361), 0.5.38).
+- **[@crisazas](https://github.com/crisazas)**: the return keys no longer keep a core busy after a keyboard
+  cover is detached ([pull request #362](https://github.com/fahadalijaved/OneOS/pull/362), 0.5.38).
+- **[@asarr22](https://github.com/asarr22)**: Galaxy Tab S9 FE support with One UI 9.5
+  ([pull request #371](https://github.com/fahadalijaved/OneOS/pull/371)).
 - **[ducttape33](https://github.com/ducttape33)** and **[kett1m](https://github.com/kett1m)**:
   [backdownload](https://github.com/kett1m/backdownload) (GPL-3.0), which keeps Samsung's Download
   Mode reachable with a screen lock set and returns there when a switch fails.
+- **[@ItsJustJoshDev](https://github.com/ItsJustJoshDev)**: Nothing OS 5 on the Galaxy S22 series with One UI 8
+  ([pull request #416](https://github.com/fahadalijaved/OneOS/pull/416)), tested on the S22.
+- **[@wr3cckl3ss](https://github.com/wr3cckl3ss)**: the New look interface: the turning systems carousel, the setup
+  screen and the system page ([pull request #449](https://github.com/fahadalijaved/OneOS/pull/449)).
 - **[fouadd](https://github.com/fouadd123)**: the OneOS website
   ([pull request #237](https://github.com/fahadalijaved/OneOS/pull/237)).
 - smali/dexlib2, AndroidX, Kotlin, Guava, ZXing and others: the full list with

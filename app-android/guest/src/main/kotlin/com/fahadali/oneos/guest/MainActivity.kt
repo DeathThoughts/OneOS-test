@@ -28,7 +28,8 @@ class MainActivity : AppCompatActivity() {
     private var confirm: AlertDialog? = null
     private var confirmReason: String? = null
     private val handler = Handler(Looper.getMainLooper())
-    private val noAnswer = Runnable { status.setText(R.string.status_no_answer) }
+    // The watcher deletes the request when it takes it; then the return is under way (it can take a few minutes).
+    private val noAnswer = Runnable { status.setText(if (ReturnRequest.pending(this)) R.string.status_no_answer else R.string.status_taken) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -112,7 +113,7 @@ class MainActivity : AppCompatActivity() {
         GoogleAccountNotifications.refresh(this)
         if (::back.isInitialized) {
             showState()
-            renderRuntime(GuestRuntime.State(error = "Reading guest runtime…"))
+            renderRuntime(GuestRuntime.State(error = getString(R.string.gm_main_reading)))
             GuestRuntime.refresh(this) { if (!isDestroyed) renderRuntime(it) }
         }
     }
@@ -136,27 +137,20 @@ class MainActivity : AppCompatActivity() {
         cards.row(updates, getString(R.string.guest_updates_open), getString(R.string.guest_updates_entry)) {
             startActivity(Intent(this, GuestUpdatesActivity::class.java))
         }
-        val root = cards.section(list, "Root", getColor(R.color.preboot_card))
-        cards.row(root, getString(R.string.root_status), if (state.root) getString(R.string.root_active) else state.error ?: getString(R.string.root_inactive))
-        cards.row(root, getString(R.string.root_permissions), getString(R.string.root_permissions_summary)) {
+        val root = cards.section(list, getString(R.string.gm_main_root), getColor(R.color.preboot_card))
+        cards.row(root, getString(R.string.gm_main_root_status), if (state.root) getString(R.string.gm_main_root_active) else state.error ?: getString(R.string.gm_main_inactive))
+        cards.row(root, getString(R.string.gm_main_root_permissions), getString(R.string.gm_main_root_permissions_hint)) {
             startActivity(Intent(this, GuestRootActivity::class.java))
         }.isEnabled = state.root
-        cards.row(root, getString(R.string.manage_modules), getString(R.string.manage_modules_summary)) {
+        cards.row(root, getString(R.string.gm_manage), getString(R.string.gm_main_modules_hint)) {
             startActivity(Intent(this, GuestModulesActivity::class.java))
         }.isEnabled = state.root
-        cards.row(root, getString(R.string.restart_action), getString(R.string.restart_action_summary)) { GuestRestart.confirm(this) }
-        val xposed = cards.section(list, "Xposed", getColor(R.color.preboot_card))
-        val frameworkStatus = when {
-            state.active -> getString(R.string.framework_active, state.providerName)
-            state.provider != "none" -> getString(R.string.framework_inactive, state.providerName)
-            else -> getString(R.string.root_inactive)
-        }
-        cards.row(xposed, getString(R.string.framework_status), frameworkStatus)
-        val openFramework = if (state.provider == "none") getString(R.string.framework_open_manager)
-        else getString(R.string.framework_open, state.providerName)
-        cards.row(xposed, openFramework, getString(R.string.framework_open_summary)) {
+        cards.row(root, getString(R.string.gm_restart), getString(R.string.gm_main_restart_hint)) { GuestRestart.confirm(this) }
+        val xposed = cards.section(list, getString(R.string.gm_main_xposed), getColor(R.color.preboot_card))
+        cards.row(xposed, getString(R.string.gm_main_framework_status), if (state.active) getString(R.string.gm_main_provider_active, state.providerName) else if (state.provider != "none") getString(R.string.gm_main_provider_not_active, state.providerName) else getString(R.string.gm_main_inactive))
+        cards.row(xposed, getString(R.string.gm_main_open, if(state.provider == "none") getString(R.string.gm_main_framework_manager) else state.providerName), getString(R.string.gm_main_reopen_hint)) {
             GuestRuntime.work({ GuestRuntime.openFramework(this, state); state }) { next ->
-                if (!isDestroyed && next.error != null) AlertDialog.Builder(this).setTitle(R.string.framework_manager)
+                if (!isDestroyed && next.error != null) AlertDialog.Builder(this).setTitle(getString(R.string.gm_main_framework_manager_title))
                     .setMessage(next.error).setPositiveButton(android.R.string.ok,null).show()
             }
         }.isEnabled = state.active

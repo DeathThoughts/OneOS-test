@@ -8,9 +8,9 @@ import java.io.FileOutputStream
 /** Authenticated by the same private app-data boundary as the existing return request. */
 object GuestRestart {
     fun confirm(activity: Activity) {
-        AlertDialog.Builder(activity).setTitle(R.string.restart_confirm_title)
-            .setMessage(R.string.restart_confirm_message)
-            .setNegativeButton(android.R.string.cancel,null).setPositiveButton(R.string.restart_action) { _,_ ->
+        AlertDialog.Builder(activity).setTitle(activity.getString(R.string.gm_restart_q))
+            .setMessage(activity.getString(R.string.gm_restart_msg))
+            .setNegativeButton(android.R.string.cancel,null).setPositiveButton(activity.getString(R.string.gm_restart)) { _,_ ->
                 activity.startActivity(android.content.Intent(activity,ReturnSplashActivity::class.java).putExtra(EXTRA_RESTART,true).putExtra(ReturnSplashActivity.EXTRA_ASKED_AT,System.currentTimeMillis()))
             }.show()
     }

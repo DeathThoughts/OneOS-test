@@ -1,5 +1,7 @@
 package com.fahadali.oneos.session
 
+import com.fahadali.oneos.AppText
+import com.fahadali.oneos.R
 import android.content.Context
 import com.fahadali.oneos.core.model.ProbeStatus
 import com.fahadali.oneos.core.model.Redactor
@@ -73,7 +75,7 @@ object LogJob : BackgroundJob<LogJob.State>(State(), "oneos-logs") {
     fun skip() {
         if (!state.busy || state.recovering || state.stopping) return
         skipping = true
-        change { it.copy(detail = "Stopping…", stopping = true) }
+        change { it.copy(detail = AppText.get(R.string.job_logs_stopping), stopping = true) }
         collect.cancel()
     }
 
@@ -86,7 +88,7 @@ object LogJob : BackgroundJob<LogJob.State>(State(), "oneos-logs") {
         val sid = launch?.sessionId ?: "unknown"
         runCatching { File(logsDir(app), LogBundle.name(sid)).deleteRecursively() }
         if (launch != null) SessionPrefs.setLogsCollected(app, launch.sessionId)
-        update(State(Phase.IDLE, message = "Session logs skipped.", sessionId = sid))
+        update(State(Phase.IDLE, message = AppText.get(R.string.job_logs_skipped), sessionId = sid))
     }
 
     /** [auto]: Readiness started it after a return (no dialog: read-only, redacted, kept on the phone until shared). */
@@ -94,20 +96,21 @@ object LogJob : BackgroundJob<LogJob.State>(State(), "oneos-logs") {
         if (state.busy || StageCheck.state.busy || PrepareJob.state.busy || LaunchJob.state.busy) return
         val app = ctx.applicationContext
         skipping = false
-        update(State(Phase.RUNNING, "Checking root…", auto = auto, sessionId = SessionPrefs.lastLaunch(app)?.sessionId))
+        update(State(Phase.RUNNING, AppText.get(R.string.job_prepare_checking_root), auto = auto, sessionId = SessionPrefs.lastLaunch(app)?.sessionId))
         executor.execute {
             runCatching { run(app) }.exceptionOrNull()?.let { e ->
                 // A collection cut by Skip is a skipped one, whatever the cut made it throw.
-                if (skipping) runCatching { skipped(app) }.onFailure { update(State(Phase.IDLE, message = "Session logs skipped.")) }
+                if (skipping) runCatching { skipped(app) }.onFailure { update(State(Phase.IDLE, message = AppText.get(R.string.job_logs_skipped))) }
                 else update(state.copy(phase = Phase.FAILED, detail = null, message = e.message ?: e.javaClass.simpleName))
             }
         }
     }
 
-    fun recover(ctx: Context) {
+    /** [onDone]: on the main thread once the restore ran, true when root said OK (0.5.59: the screen that asked carries on). */
+    fun recover(ctx: Context, onDone: ((Boolean) -> Unit)? = null) {
         if (state.busy) return
         val app = ctx.applicationContext
-        update(state.copy(phase = Phase.RUNNING, detail = "Restoring One UI's settings…", recovering = true, restoreFailed = false))
+        update(state.copy(phase = Phase.RUNNING, detail = AppText.get(R.string.job_logs_restoring), recovering = true, restoreFailed = false))
         executor.execute {
             val r = runCatching {
                 val su = SuProbe.runId()
@@ -127,11 +130,15 @@ object LogJob : BackgroundJob<LogJob.State>(State(), "oneos-logs") {
                     recovered = reply?.reply?.ok,
                     message = when {
                         reply == null -> r.exceptionOrNull()?.message
-                        reply.ok -> "One UI's settings: ${reply.reply.ok?.removePrefix("recover ")}"
-                        else -> "Could not restore: ${reply.problem}"
+                        reply.ok -> AppText.get(R.string.job_logs_oneui_settings, reply.reply.ok?.removePrefix("recover "))
+                        else -> AppText.get(R.string.job_logs_restore_failed, reply.problem)
                     },
                 ),
             )
+            if (onDone != null) {
+                val ok = reply?.ok == true
+                android.os.Handler(android.os.Looper.getMainLooper()).post { onDone(ok) }
+            }
         }
     }
 
@@ -201,7 +208,7 @@ object LogJob : BackgroundJob<LogJob.State>(State(), "oneos-logs") {
         val out = collect.run(
             app, sink,
             onStarted = { id ->
-                change { if (it.stopping) it else it.copy(detail = "Collecting ${done + 1} of ${b.commands.size}: $id (personal data is removed as it arrives)") }
+                change { if (it.stopping) it else it.copy(detail = AppText.get(R.string.job_logs_collecting, done + 1, b.commands.size, id)) }
             },
             onFinished = { done++ },
             cancelled = { skipping },
@@ -213,7 +220,7 @@ object LogJob : BackgroundJob<LogJob.State>(State(), "oneos-logs") {
         fun text(prefix: String, suffix: String): String? = folder.walkTopDown()
             .firstOrNull { it.isFile && it.relativeTo(folder).invariantSeparatorsPath.let { p -> p.startsWith(prefix) && p.endsWith(suffix) } }
             ?.readText()
-        val bootReason = text("boot/", "reason.txt")?.lineSequence()?.firstOrNull { it.startsWith("sys.boot.reason=") }?.removePrefix("sys.boot.reason=")
+        val bootReason = ReturnOutcomes.currentBootReason(text("boot/", "reason.txt"), text("stage/", "current.json"))
         val outcome = ReturnOutcomes.parse(
             text("stage/", "_auto_return.log"),
             text("stage/", "_takeover_app.log"),
@@ -238,13 +245,13 @@ object LogJob : BackgroundJob<LogJob.State>(State(), "oneos-logs") {
             folder, redactor, stats,
         )
         if (launch != null) SessionPrefs.setLogsCollected(app, launch.sessionId, outcome.kind.name, outcome.afterSeconds)
-        update(state.copy(detail = "Reading the stage…"))
+        update(state.copy(detail = AppText.get(R.string.job_logs_reading_stage)))
         val status = runCatching { StageCheck.readStatus(app) }.getOrNull()
         status?.let(::refreshCheck)
         update(
             State(
                 Phase.DONE, outcome = outcome, zip = zip, status = status, auto = state.auto, sessionId = sid,
-                message = "${redactor.log.total} personal values removed, ${stats.droppedLines} log lines of personal tags dropped.",
+                message = AppText.get(R.string.job_logs_done, redactor.log.total, stats.droppedLines),
             ),
         )
     }

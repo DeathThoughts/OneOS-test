@@ -21,6 +21,97 @@ class StageAuditTest {
         assertTrue("audit problems:\n${p.joinToString("\n")}", p.isEmpty())
     }
 
+    /**
+     * Tester builds (-Poneos.a17OnA16=true): app/build.gradle.kts ships a copy with the one line ONEOS_A17_ON_A16=1.
+     * That copy passes the same audit, and its extra pairs are exactly the ones Profiles.withOneUi95OnA16 adds.
+     */
+    @Test
+    fun testerCopyPassesTheAuditAndOffersTheTesterProfiles() {
+        assertEquals(1, Regex("""(?m)^ONEOS_A17_ON_A16=0$""").findAll(script).count())
+        assertEquals(0, Regex("""(?m)^ONEOS_A17_ON_A16=1$""").findAll(script).count())
+        val tester = script.replace("\nONEOS_A17_ON_A16=0\n", "\nONEOS_A17_ON_A16=1\n")
+        val p = StageAudit.audit(tester)
+        assertTrue("audit problems:\n${p.joinToString("\n")}", p.isEmpty())
+        val listed = Regex("""(?m)^A17_ON_A16_PROFILES="([^"]*)"$""").find(script)!!.groupValues[1].split(' ').toSet()
+        val stable = Profiles.STABLE.associateBy { it.id }
+        val added = Profiles.withOneUi95OnA16(Profiles.STABLE).flatMap { pr ->
+            pr.choices.filter { c -> stable.getValue(pr.id).choices.none { it == c } }.map { Triple(pr.id, it.imageId, it.packageSetId) }
+        }
+        assertEquals(added.map { it.first }.toSet(), listed)
+        assertTrue(added.all { it.second == Images.ID_ONEUI95 && it.third == PackageSets.ID_ONEUI95_A16 })
+        assertTrue(script.contains("        *) a17_on_a16_set \"\$1\" \"\$2\" ;;\n"))
+        assertTrue(script.contains("    [ \"\$ONEOS_A17_ON_A16\" = 1 ] && [ \"\$2\" = oneui95-s948b ] && in_list \"\$1\" \"\$A17_ON_A16_PROFILES\" || return 1\n"))
+        // 0.5.57: only on a One UI 8 phone (SDK 36); with no SDK read (this test's shell) as before.
+        assertTrue(script.contains("    a16_sdk=\$(getprop ro.build.version.sdk 2>/dev/null)\n    [ -z \"\$a16_sdk\" ] || [ \"\$a16_sdk\" = 36 ] || return 1\n    echo oneui95-a16\n"))
+    }
+
+    /**
+     * 0.5.57 testing APK (-Poneos.aospOnA16=true): the copy also says ONEOS_AOSP_ON_A16=1 and passes the same audit.
+     * 0.5.69 (owner 12-11): every One UI 8 build routes Evolution X, PixelOS, Infinity-X and LineageOS to their One UI 8
+     * sets on exactly the phones Profiles.withAospOnA16 offers them to (AOSP_A16_PROFILES).
+     */
+    @Test
+    fun aospTesterCopyPassesTheAuditAndRoutesTheOneUi8Phones() {
+        assertEquals(1, Regex("""(?m)^ONEOS_AOSP_ON_A16=0$""").findAll(script).count())
+        assertEquals(0, Regex("""(?m)^ONEOS_AOSP_ON_A16=1$""").findAll(script).count())
+        val tester = script.replace("\nONEOS_A17_ON_A16=0\n", "\nONEOS_A17_ON_A16=1\n").replace("\nONEOS_AOSP_ON_A16=0\n", "\nONEOS_AOSP_ON_A16=1\n")
+        val p = StageAudit.audit(tester)
+        assertTrue("audit problems:\n${p.joinToString("\n")}", p.isEmpty())
+        // As BUILT_IN: Pixel 18 is added in every build before this step.
+        val base = Profiles.withPixel18OnA16(Profiles.withOneUi95OnA16(Profiles.STABLE, hostSdk = 36))
+        val before = base.associateBy { it.id }
+        val added = Profiles.withAospOnA16(base).flatMap { pr ->
+            pr.choices.filter { c -> before.getValue(pr.id).choices.none { it == c } }.map { Triple(pr.id, it.imageId, it.packageSetId) }
+        }
+        val listed = Regex("""(?m)^AOSP_A16_PROFILES="([^"]*)"$""").find(script)!!.groupValues[1].split(' ').toSet()
+        assertEquals(listed, added.map { it.first }.toSet())
+        assertEquals(Profiles.AOSP_A16_PROFILES.filter { id -> base.first { it.id == id }.enabled }.toSet(), listed.filter { id -> base.first { it.id == id }.enabled }.toSet())
+        val routes = mapOf(
+            Images.ID_EVOX_GARNET to PackageSets.ID_EVOX_A16, Images.ID_PIXELOS_ONYX to PackageSets.ID_PIXELOS_A16,
+            Images.ID_INFINITYX to PackageSets.ID_INFINITYX_A16, Images.ID_LINEAGE to PackageSets.ID_LINEAGE_A16,
+        )
+        assertTrue(added.all { routes[it.second] == it.third })
+        for ((image, set) in routes) assertTrue(script.contains("            $image) echo $set; return 0 ;;\n"))
+        assertTrue(script.contains("    if [ \"\$ONEOS_A17_ON_A16\" = 1 ] && in_list \"\$1\" \"\$AOSP_A16_PROFILES\"; then\n        case \"\$2\" in\n"))
+    }
+
+    /** 0.5.64 (owner 12-07): root routes ColorOS 17 and Pixel 18 to their One UI 8 sets on exactly the phones Profiles offers them to. */
+    @Test
+    fun testerCopyRoutesColorOsAndPixel18OnOneUi8Phones() {
+        val base = Profiles.withOneUi95OnA16(Profiles.STABLE, hostSdk = 36)
+        val before = base.associateBy { it.id }
+        fun added(f: (List<com.fahadali.oneos.core.model.PhoneProfile>) -> List<com.fahadali.oneos.core.model.PhoneProfile>) = f(base).flatMap { pr ->
+            pr.choices.filter { c -> before.getValue(pr.id).choices.none { it == c } }.map { Triple(pr.id, it.imageId, it.packageSetId) }
+        }
+        val listed = Regex("""(?m)^COLOROS_A16_PROFILES="([^"]*)"$""").find(script)!!.groupValues[1].split(' ').toSet()
+        assertEquals(Profiles.COLOROS_A16_PROFILES, listed)
+        val p18 = added(Profiles::withPixel18OnA16)
+        assertEquals(listed, p18.map { it.first }.toSet())
+        assertTrue(p18.all { it.second == Images.ID_PIXEL18_PANTHER && it.third == PackageSets.ID_PIXEL18_A16 })
+        val cos = added(Profiles::withColorOsOnA16)
+        assertEquals(listed, cos.map { it.first }.toSet())
+        assertTrue(cos.all { it.second == Images.ID_FIND_X9U_IN_1105 && it.third == PackageSets.ID_X9U_IN_1105_A16 })
+        assertTrue(listOf("s-fe-9925", "s-fe-8450", "a25", "a33", "a53", "a06", "a07-5g", "e55").all { it in listed })
+        assertTrue(script.contains("    if [ \"\$ONEOS_A17_ON_A16\" = 1 ] && [ \"\$2\" = pixel18-panther ] && in_list \"\$1\" \"\$COLOROS_A16_PROFILES\"; then\n        echo pixel18-a16; return 0\n"))
+        assertTrue(script.contains("    if [ \"\$2\" = pixel18-panther ] && { [ \"\$1\" = gta9 ] || [ \"\$1\" = gta9wifi ]; }; then\n        echo pixel18-a16; return 0\n"))
+        assertTrue(script.contains("        pixel18-panther) in_list \"\${M_PROFILE:-\${P_PROFILE:-}}\" \"\$COLOROS_A16_PROFILES\" ;;\n"))
+    }
+
+    /** 0.5.59 (pull request #416): root routes Nothing OS 5 to nothing-a-a16 on exactly the S22s Profiles.withNothingOnA16 offers it to. */
+    @Test
+    fun testerCopyRoutesNothingOnTheS22s() {
+        val base = Profiles.withOneUi95OnA16(Profiles.STABLE, hostSdk = 36)
+        val before = base.associateBy { it.id }
+        val added = Profiles.withNothingOnA16(base).flatMap { pr ->
+            pr.choices.filter { c -> before.getValue(pr.id).choices.none { it == c } }.map { Triple(pr.id, it.imageId, it.packageSetId) }
+        }
+        val listed = Regex("""(?m)^S22_A16_PROFILES="([^"]*)"$""").find(script)!!.groupValues[1].split(' ').toSet()
+        assertEquals(listed, added.map { it.first }.toSet())
+        assertTrue(added.all { it.second == Images.ID_NOTHING_ASTEROIDS && it.third == PackageSets.ID_NOTHING_A_A16 })
+        assertTrue(script.contains("    if [ \"\$ONEOS_A17_ON_A16\" = 1 ] && [ \"\$2\" = nothingos5-asteroids ] && in_list \"\$1\" \"\$S22_A16_PROFILES\"; then\n        echo nothing-a-a16; return 0\n"))
+        assertTrue(script.contains("        nothing-a-a16) echo nothingos5-asteroids ;;\n"))
+    }
+
     @Test
     fun stockSnapshotsDelegateOnlyToTheVerifiedStageHelper() {
         for (mode in listOf("on", "off")) assertTrue(RootScript.problems(RootScript.Verb.STOCK_PARTS, listOf(mode)).isEmpty())
@@ -373,7 +464,9 @@ class StageAuditTest {
         assertTrue(data.indexOf(StageStatus.PIXEL_WORD) < data.indexOf("\"${StageStatus.HYPEROS_WORD}\""))
         assertTrue(data.contains("com.coloros."))
         val status = File(Shipped.fullAssets, "root/status.list").readText()
-        assertTrue(status.contains("for w in com.oplus. com.coloros. org.lineageos. ${StageStatus.PIXEL_WORD} ${StageStatus.INFINITYX_WORD} ${StageStatus.HYPEROS_WORD} ${StageStatus.OXYGENOS_WORD} ${StageStatus.ORIGINOS_WORD} ${StageStatus.PIXELOS_WORD}; do"))
+        assertTrue(status.contains("for w in com.oplus. com.coloros. org.lineageos. ${StageStatus.PIXEL_WORD} ${StageStatus.INFINITYX_WORD} ${StageStatus.HYPEROS_WORD} ${StageStatus.OXYGENOS_WORD} ${StageStatus.ORIGINOS_WORD} ${StageStatus.PIXELOS_WORD} ${StageStatus.EVOX_WORD}; do"))
+        // 0.5.56: Evolution X's updater before PixelOS's and Infinity-X's (its data has LineageOS packages too).
+        assertTrue(data.indexOf(StageStatus.EVOX_WORD) in 0 until data.indexOf(StageStatus.PIXELOS_WORD))
         // 0.5.35: PixelOS's updater first (its data has Pixel's launcher and LineageOS packages too).
         assertTrue(data.indexOf(StageStatus.PIXELOS_WORD) in 0 until data.indexOf(StageStatus.INFINITYX_WORD))
         // 0.4.67: OxygenOS's word right after Infinity-X's and before ColorOS's (its data has com.oplus. too).
@@ -409,7 +502,7 @@ class StageAuditTest {
         val exec = Regex("""^\s+(\S+)\) echo 0755 ;;$""", RegexOption.MULTILINE).find(function("file_mode"))!!.groupValues[1].split('|')
         fun mode(n: String) = if (exec.any { glob(it, n) }) "0755" else "0644"
         for (set in PackageSets.ALL) for (f in set.files) assertEquals("${set.id} ${f.name}", f.mode, mode(f.name))
-        val notExecutable = setOf("guest_zygisk.so", "guest_vector.bundle", "guest_manager.apk", "oneos_boot_icon.png", "OneOSBootStatus.dex", "host_installd.txt", "OneOSEdmStub.dex", "OneOSOverlayDimen.dex", "OneOSPixelCorners.apk", "OneOSFold8Geometry.dex", "OneOSGalleryStub.apk", "OneOSRcdCorners.apk")
+        val notExecutable = setOf("guest_zygisk.so", "guest_vector.bundle", "guest_manager.apk", "oneos_boot_icon.png", "OneOSBootStatus.dex", "host_installd.txt", "OneOSEdmStub.dex", "OneOSOverlayDimen.dex", "OneOSAmbientTrigger.dex", "OneOSPixelCorners.apk", "OneOSEvoxCorners.apk", "OneOSPixel18Corners.apk", "OneOSGsi18Corners.apk", "OneOSPixel18Display.apk", "OneOSDefaultRefresh.apk", "OneOSPowerProfile.apk", "OneOSHyperDoze.apk", "OneOSMicTile.apk", "oneos_devices.tsv", "oneos_devpics.tar", "OneOSFold8Geometry.dex", "OneOSGalleryStub.apk", "oneos_c2nrect.so", "liboneos_sbaidl.so", "OneOSRcdCorners.apk", "OneOSTabS9FeBrightness.apk", "OneOSTabS9FeCamCompat.jar", "samcam_oneui_compat.txt", "OneOSCamOneUiCompat-e5.m.jar", "OneOSCamOneUiCompat-f5.k.jar")
         for (n in RootScript.SCRIPTS) assertEquals(n, if (n in notExecutable) "0644" else "0755", mode(n))
         // session.env values: what root accepts is what the app generates (StageScriptTest runs it).
         for (p in enabled) SessionEnv.generate(p)

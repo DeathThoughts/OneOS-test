@@ -2032,6 +2032,27 @@ class StageScriptTest {
     }
 
     @Test
+    fun nowPlayingChoiceIsScopedToPixel18() = eachShell { fr ->
+        val s = Stager(fr)
+        s.prepare()
+        val launch = listOf("session", s.code, "0123456789abcdef", "0", "1", "0", "0", "0", "1", "0", "1")
+        val verb = RootScript.Verb.LAUNCH
+        assertTrue(RootScript.problems(verb, launch + "2").isNotEmpty())
+        assertTrue(RootScript.problems(verb, launch + "1" + "0").isNotEmpty())
+        assertTrue(RootScript.problems(verb, launch + "1").isEmpty())
+        refused(fr.run(verb, *(launch + "1").toTypedArray()), "the Now Playing option is unavailable")
+        refused(fr.run(verb, *(launch + "0").toTypedArray()), "test root: every launch check passed")
+        refused(fr.run(verb, *launch.toTypedArray()), "test root: every launch check passed")
+
+        fr.props["ro.product.model"] = "SM-A366B"
+        fr.props["ro.product.device"] = "a36xq"
+        fr.props["ro.soc.model"] = "SM6475"
+        fr.writeProps()
+        Stager(fr, Profiles.A36, Images.ID_PIXEL18_PANTHER).prepare("aside")
+        refused(fr.run(verb, *(launch + "1").toTypedArray()), "test root: every launch check passed")
+    }
+
+    @Test
     fun verboseBootChoiceIsWrittenOnlyAfterLaunchChecks() = eachShell { fr ->
         val s = Stager(fr)
         s.prepare()
@@ -2908,5 +2929,107 @@ class StageScriptTest {
         assertEquals(1, guest.size)
         assertEquals(guest, root)
         assertEquals("jpg jpeg png gif webp heic heif avif bmp dng mp4 m4v 3gp 3g2 mkv webm mov avi ts", root.single())
+    }
+
+    /**
+     * Tester builds (-Poneos.a17OnA16=true: app/build.gradle.kts ships this script with ONEOS_A17_ON_A16=1): One UI 9.5
+     * on a phone still on One UI 8 (SDK 36), whose set reads the installd codes at runtime (RUNTIME_CODES). The
+     * shipped script refuses the pair; the tester copy prepares and launches it with One UI 8.0's and 8.5's tables,
+     * and still refuses another Android 17 system on that phone.
+     */
+    @Test
+    fun oneUi95OnOneUi8OnlyInTheTesterScript() {
+        val shipped = Shipped.rootScript.readBytes()
+        val testerScript = Shipped.rootScriptText.replace("\nONEOS_A17_ON_A16=0\n", "\nONEOS_A17_ON_A16=1\n").toByteArray()
+        assertFalse(shipped.contentEquals(testerScript))
+        val tester = Profiles.withOneUi95OnA16(Profiles.STABLE)
+        val patches = Shipped.installdFixture.parentFile
+        val a85 = File(patches, "host_installd_a16.txt").readText()
+        val runtimeCodes = Regex("""(?m)^RUNTIME_CODES="([^"]*)"$""").find(Shipped.rootScriptText)!!.groupValues[1]
+        fun phone(fr: FakeRoot, model: String, device: String, soc: String) {
+            fr.props["ro.product.model"] = model
+            fr.props["ro.product.device"] = device
+            fr.props["ro.soc.model"] = soc
+            fr.props["ro.build.version.sdk"] = "36"
+            fr.writeProps()
+        }
+        /** Stages [s] with a guards.txt that has RUNTIME_CODES and the phone table [installd]; the verb results. */
+        fun stage(fr: FakeRoot, s: Stager, installd: String): List<FakeRoot.Run> {
+            val out = mutableListOf(s.begin())
+            for (n in s.files.keys) {
+                out += if (n == "guards.txt") s.receive(n, "# a set's guards\n$runtimeCodes\n".toByteArray()) else s.receive(n)
+            }
+            out += s.receiveRaw()
+            val t = InstalldTableFormat.write(
+                fr.props.getValue("ro.build.fingerprint"), "/system/framework/framework.jar", Hashes.sha256(fr.frameworkJar),
+                InstalldTableFormat.parseLegacy(installd),
+            ).toByteArray()
+            out += fr.run(RootScript.Verb.TABLE, t.size.toString(), stdin = t)
+            out += s.env()
+            out += s.finish()
+            return out
+        }
+        val s22u = tester.first { it.id == Profiles.S_ULTRA_8450.id }
+        // The shipped script: the S22 Ultra does not run One UI 9.5.
+        eachShell(shipped) { fr ->
+            phone(fr, "SM-S908B", "b0q", "SM8450")
+            refused(Stager(fr, s22u, Images.ID_ONEUI95).begin(), "does not run")
+        }
+        // One UI 8.0's table (S22 Ultra, BP2A), core/model's test fixture.
+        val a80 = File("../model/src/test/resources/host_installd_oneui80.txt").readText()
+        for (installd in listOf(a85, a80)) eachShell(testerScript) { fr ->
+            phone(fr, "SM-S908B", "b0q", "SM8450")
+            val s = Stager(fr, s22u, Images.ID_ONEUI95)
+            for (r in stage(fr, s, installd)) s.ok(r)
+            refused(s.launch(), "test root: every launch check passed")
+            // On a One UI 9 phone (SDK 37) the One UI 8 set is not its file set (0.5.57: root routes oneui95-a16 to SDK 36
+            // phones only): refused before the installd check, as in every build.
+            fr.props["ro.build.version.sdk"] = "37"
+            fr.writeProps()
+            refused(s.launch(), "not its file set")
+        }
+        // The Galaxy A56 on One UI 8.5 in the tester build: One UI 9.5 launches, its usual Android 17 system does not.
+        eachShell(testerScript) { fr ->
+            phone(fr, "SM-A566B", "a56x", "s5e8855")
+            val color = Stager(fr, Profiles.A56)
+            val runs = stage(fr, color, a85)
+            for (r in runs.dropLast(3)) color.ok(r)
+            refused(runs[runs.size - 3], "installd table differs")
+        }
+        eachShell(testerScript) { fr ->
+            phone(fr, "SM-A566B", "a56x", "s5e8855")
+            val color = Stager(fr, Profiles.A56)
+            for (r in stage(fr, color, File(patches, "host_installd.txt").readText())) color.ok(r)
+            refused(color.launch(), "Android SDK 36, the image is 37")
+        }
+        // 0.5.51's ColorOS testing APK: ColorOS 17 on an S22 Ultra held on One UI 8 takes One UI 8.0's and 8.5's tables
+        // (tester abhera, 11-26: refused "installd table differs" at Get app installs ready).
+        val s22uColor = Profiles.withColorOsOnA16(tester).first { it.id == Profiles.S_ULTRA_8450.id }
+        for (installd in listOf(a85, a80)) eachShell(testerScript) { fr ->
+            phone(fr, "SM-S908B", "b0q", "SM8450")
+            val s = Stager(fr, s22uColor, Images.ID_FIND_X9U_IN_1105)
+            for (r in stage(fr, s, installd)) s.ok(r)
+            refused(s.launch(), "test root: every launch check passed")
+        }
+        // 0.5.57's Evolution X testing APK (-Poneos.aospOnA16=true: ONEOS_AOSP_ON_A16=1 too): Evolution X with evox-a16 on
+        // the S22 Ultra held on One UI 8 prepares and launches with One UI 8.0's and 8.5's tables; the a17OnA16-only copy
+        // refuses it.
+        val aospScript = Shipped.rootScriptText.replace("\nONEOS_A17_ON_A16=0\n", "\nONEOS_A17_ON_A16=1\n")
+            .replace("\nONEOS_AOSP_ON_A16=0\n", "\nONEOS_AOSP_ON_A16=1\n").toByteArray()
+        val s22uEvox = Profiles.withAospOnA16(tester).first { it.id == Profiles.S_ULTRA_8450.id }
+        assertEquals(PackageSets.ID_EVOX_A16, s22uEvox.choice(Images.ID_EVOX_GARNET)?.packageSetId)
+        for (installd in listOf(a85, a80)) eachShell(aospScript) { fr ->
+            phone(fr, "SM-S908B", "b0q", "SM8450")
+            val s = Stager(fr, s22uEvox, Images.ID_EVOX_GARNET)
+            for (r in stage(fr, s, installd)) s.ok(r)
+            refused(s.launch(), "test root: every launch check passed")
+        }
+        // 0.5.69 (owner 12-11): every One UI 8 build (ONEOS_A17_ON_A16=1 alone) routes it too.
+        for (installd in listOf(a85, a80)) eachShell(testerScript) { fr ->
+            phone(fr, "SM-S908B", "b0q", "SM8450")
+            val s = Stager(fr, s22uEvox, Images.ID_EVOX_GARNET)
+            for (r in stage(fr, s, installd)) s.ok(r)
+            refused(s.launch(), "test root: every launch check passed")
+        }
     }
 }

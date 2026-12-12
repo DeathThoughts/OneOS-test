@@ -21,7 +21,6 @@
     <string name="systems_badge_setting_up">Setting up</string>
     <string name="systems_use">Use this one</string>
     <string name="systems_download">Download</string>
-    <string name="systems_download_drive">Download from Google Drive</string>
     <string name="systems_have_file">I have the file</string>
     <string name="systems_set_up">Set up %1$s</string>
     <string name="systems_show_progress">Show progress</string>
@@ -56,7 +55,7 @@
     <string name="setup_step_install_generic">Install the system</string>
     <string name="setup_step_install_pending">Copies it to this phone</string>
     <string name="setup_step_install_done">Installed</string>
-    <string name="setup_step_finish">Finish</string>
+    <string name="setup_step_finish">Finishing up</string>
     <string name="setup_step_finish_pending">A last check, then it\'s ready</string>
     <string name="setup_step_finish_done">Ready</string>
     <string name="setup_step_bytes">%1$s of %2$s</string>
@@ -94,4 +93,9 @@
     <string name="setup_details_moved">Kept as old copies</string>
     <string name="setup_expanded">Expanded</string>
     <string name="setup_collapsed">Collapsed</string>
+    <string name="systems_mirror_title">Download %1$s from</string>
+    <string name="systems_pick_on_phone">Already downloaded? Pick the file on this phone</string>
+    <string name="systems_mirror_sourceforge">SourceForge: the nearest mirror, resumable</string>
+    <string name="systems_mirror_drive">Google Drive: the OneOS folder (often faster)</string>
+    <string name="systems_mirror_gofile">gofile: the OneOS folder</string>
 </resources>
