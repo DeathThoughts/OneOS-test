@@ -481,4 +481,10 @@
     <string name="fork_patch_warning_title">Patches tested on two phone models</string>
     <string name="fork_patch_warning_message">This fork’s patches have been tested only on the base Galaxy S23 and Galaxy S25 Ultra. They are likely to fail on other Galaxy S and A models and may also fail on other phones. Proceed with caution.</string>
     <string name="fork_patch_warning_ack">I understand that these patches may fail on this phone.</string>
+    <string name="guest_fp_clear_title">Remove fingerprints added in other systems</string>
+    <string name="guest_fp_clear_summary">Fingerprints you added inside OneOS systems stay on the phone, even after a system is removed. One UI\'s own fingerprints are not affected.</string>
+    <string name="guest_fp_clear_confirm">This removes every fingerprint you added inside the systems you start with OneOS (all of them at once). Your One UI fingerprints stay as they are.\n\nYou can add fingerprints again inside a system at any time.</string>
+    <string name="guest_fp_clear_action">Remove</string>
+    <string name="guest_fp_clear_done">Fingerprints added in other systems were removed. Your One UI fingerprints stay.</string>
+    <string name="guest_fp_clear_failed">Could not remove them: %1$s</string>
 </resources>

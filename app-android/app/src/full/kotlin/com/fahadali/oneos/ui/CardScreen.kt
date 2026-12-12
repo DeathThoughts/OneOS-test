@@ -128,11 +128,16 @@ internal object CardRows {
     }
 
     /** A gate's finding as it is (title and technical detail), for the OneOS team's screens. */
-    fun finding(card: LinearLayout, f: Finding): View = status(card, f.level, f.title, f.detail.ifEmpty { null })
+    fun finding(card: LinearLayout, f: Finding): View =
+        com.fahadali.oneos.ModelText.finding(card.context, f).let { status(card, it.level, it.title, it.detail.ifEmpty { null }) }
 
     /** Tints [row]'s icon by [level] (a check that runs, a copy in use). */
     fun tint(row: View, level: Level): View {
-        (row as dev.oneuiproject.oneui.widget.CardItemView).getIconImageView().imageTintList = ColorStateList.valueOf(Cards.levelColor(row.context, level))
+        val item = row as dev.oneuiproject.oneui.widget.CardItemView
+        // New look (wr3cckl3ss): a badged icon is drawn again in the level's colour (a tint would fill the whole badge).
+        val res = if (com.fahadali.oneos.session.SessionPrefs.newLook(row.context)) row.getTag(R.id.oneos_row_icon) as? Int else null
+        if (res != null && res != 0) item.icon = SystemPage.badge(row.context, res, Cards.levelColor(row.context, level))
+        else item.getIconImageView().imageTintList = ColorStateList.valueOf(Cards.levelColor(row.context, level))
         return row
     }
 

@@ -19,7 +19,7 @@ class ApkSeriesTest {
 
     @Test
     fun everySetIsInASeriesDownload() {
-        assertEquals(PackageSets.ALL.map { it.id }.toSet(), ApkSeries.entries.flatMap { it.setIds() }.toSet())
+        assertEquals(PackageSets.ALL.map { it.id }.toSet() - PackageSets.TESTER_ONLY, ApkSeries.entries.flatMap { it.setIds() }.toSet())
     }
 
     @Test
@@ -56,15 +56,24 @@ class ApkSeriesTest {
     @Test
     fun aSeriesDownloadIsMuchSmallerThanTheAllInOne() {
         assertEquals(
-            setOf(PackageSets.ID_INFINITYX, PackageSets.ID_LINEAGE, PackageSets.ID_HYPER_F8U, PackageSets.ID_HYPER_HK, PackageSets.ID_NOTHING_F8U, PackageSets.ID_ONEUI95, PackageSets.ID_ORIGINOS),
+            setOf(PackageSets.ID_EVOX, PackageSets.ID_INFINITYX, PackageSets.ID_LINEAGE, PackageSets.ID_HYPER_F8U, PackageSets.ID_HYPER_HK, PackageSets.ID_NOTHING_F8U, PackageSets.ID_ONEUI95, PackageSets.ID_ORIGINOS, PackageSets.ID_OXYGEN16),
             ApkSeries.FOLD.setIds().intersect(ApkSeries.S25.setIds()),
         )
         assertEquals(
-            ApkSeries.S25.setIds() - setOf(PackageSets.ID_OXYGEN16, PackageSets.ID_PYB110_S23),
+            setOf(PackageSets.ID_X9U_IN_1105_SULTRA, PackageSets.ID_INFINITYX, PackageSets.ID_LINEAGE, PackageSets.ID_HYPER_F8U, PackageSets.ID_HYPER_HK, PackageSets.ID_NOTHING_F8U,
+                PackageSets.ID_ONEUI95, PackageSets.ID_ORIGINOS,
+                // 0.5.35: PixelOS on every One UI 9 bar phone.
+                PackageSets.ID_PIXELOS,
+                // 0.5.28: the S26 FE takes the Z Flip7's systems, its Pixel 9 Pro XL set among them.
+                PackageSets.ID_PIXEL9_SULTRA,
+                // 0.5.57: Evolution X next to PixelOS on the bar phones.
+                PackageSets.ID_EVOX,
+                // 0.5.61: Pixel 18 after Evolution X on the bar phones.
+                PackageSets.ID_PIXEL18, PackageSets.ID_HYPER_POPSICLE, PackageSets.ID_HYPER_MADRID, PackageSets.ID_NOTHING_A, PackageSets.ID_TWINTY_S23),
             ApkSeries.S26.setIds().intersect(ApkSeries.S25.setIds()),
         )
         assertEquals(
-            ApkSeries.FOLD.setIds() - setOf(PackageSets.N6_GLOBAL_F8.id, PackageSets.ID_PIXEL_F8U, PackageSets.ID_ONEUI95_F8),
+            setOf(PackageSets.ID_EVOX, PackageSets.ID_HYPER_F8U, PackageSets.ID_HYPER_HK, PackageSets.ID_INFINITYX, PackageSets.ID_LINEAGE, PackageSets.ID_N6_F8U, PackageSets.ID_NOTHING_F8U, PackageSets.ID_ONEUI95, PackageSets.ID_ORIGINOS, PackageSets.ID_PIXEL_F8),
             ApkSeries.FOLD.setIds().intersect(ApkSeries.S26.setIds()),
         )
         for (s in ApkSeries.entries) assertNotEquals(s.id, PackageSets.ALL.size, s.setIds().size)

@@ -43,6 +43,8 @@ class AboutFragment : PreferenceFragmentCompat() {
             openInBrowser(getString(R.string.about_credit_lineageos_url))
             true
         }
+        // 0.5.57: the Contributors bubbles (OneOS only; the probe app's version does nothing).
+        addAboutExtras(this)
     }
 
     /** Attribution links open in the browser. Support reports go to the fork’s issues. */

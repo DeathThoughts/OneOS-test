@@ -110,6 +110,12 @@ object RootScript {
         RESET_DATA("reset-data", Stdin.NONE),
 
         /**
+         * Fingerprints added in guest systems (0.5.57): deletes the guests' own fingerprint user (uid 90) from the
+         * fingerprint driver and gatekeeper, also after the system they were added in is gone. One UI's stay.
+         */
+        GUEST_FP_CLEAR("guest-fp-clear", Stdin.SCRIPT),
+
+        /**
          * An app's kernel tool (0.5.10): `off <pkg>` disables an app whose libtimer.so runs now (recorded in the
          * stage first), `on <pkg>` enables one that record names, `list` prints the record.
          */
@@ -200,9 +206,7 @@ object RootScript {
     /** Session scripts from switcher/assets and the expected installd table, staged with every set. */
     val SCRIPTS: List<String> = listOf(
         "guest_runtime.sh", "guest_root", "guest_zygiskd", "guest_zygisk_ptrace", "guest_zygisk.so", "guest_vector.bundle", "guest_manager.apk",
-        "oneos_switch.sh", "boot_status.sh", "OneOSBootStatus.dex", "oneos_boot_icon.png", "guest_prepare.sh", "guest_partitions.sh", "oneos_frame_trace.sh", "stock_parts.sh", "guest_patch.sh", "guest_start.sh", "guest_props.sh", "return_to_oneui.sh", "libsec-ril-patch.sh",
-        "pyb110-scheduler-trial.sh",
-        "check_host_apex.sh", "bridges.sh", "fold8_coloros.sh", "OneOSFold8Geometry.dex", "fold8_pixel.sh", "guest_google.sh", "zygote_exec", "OneOSEdmStub.dex", "oneos_btaudio", "oneos_essential_key", "OneOSOverlayDimen.dex", "OneOSPixelCorners.apk", "OneOSGalleryStub.apk", "OneOSRcdCorners.apk", "host_installd.txt",
+        "oneos_switch.sh", "boot_status.sh", "OneOSBootStatus.dex", "oneos_boot_icon.png", "guest_prepare.sh", "guest_partitions.sh", "oneos_frame_trace.sh", "stock_parts.sh", "guest_patch.sh", "guest_start.sh", "guest_props.sh", "return_to_oneui.sh", "libsec-ril-patch.sh", "pyb110-scheduler-trial.sh", "check_host_apex.sh", "bridges.sh", "fold8_coloros.sh", "OneOSFold8Geometry.dex", "fold8_pixel.sh", "guest_google.sh", "zygote_exec", "OneOSEdmStub.dex", "oneos_btaudio", "oneos_essential_key", "OneOSOverlayDimen.dex", "OneOSPixelCorners.apk", "OneOSGalleryStub.apk", "OneOSRcdCorners.apk", "host_installd.txt", "oneos_bpf_ringbuf", "OneOSAmbientTrigger.dex", "OneOSEvoxCorners.apk", "OneOSPixel18Corners.apk", "OneOSGsi18Corners.apk", "OneOSPixel18Display.apk", "OneOSDefaultRefresh.apk", "OneOSPowerProfile.apk", "OneOSHyperDoze.apk", "OneOSMicTile.apk", "oneos_devices.tsv", "oneos_devpics.tar", "oneos_c2nrect.so", "liboneos_sbaidl.so", "OneOSTabS9FeBrightness.apk", "OneOSTabS9FeCamCompat.jar", "samcam_oneui_compat.txt", "OneOSCamOneUiCompat-e5.m.jar", "OneOSCamOneUiCompat-f5.k.jar",
     )
 
     const val RAW_NAME = "system.raw"
@@ -279,7 +283,7 @@ object RootScript {
                 arg(3, DEC, "a versionCode")
             }
             Verb.LAUNCH -> {
-                if (args.size !in 7..16) need(16)
+                if (args.size !in 7..17) need(17)
                 args.getOrNull(0)?.let { if (it != "session" && it != "dry") p += "launch: mode '$it'" }
                 arg(1, DEC, "a versionCode")
                 arg(2, HEX16, "a session id")
@@ -297,8 +301,9 @@ object RootScript {
                 args.getOrNull(13)?.let { if (it != "0" && it != "1") p += "launch: share my files is not 0 or 1" }
                 args.getOrNull(14)?.let { if (it != "0" && it != "1") p += "launch: PYB110 scheduler trials is not 0 or 1" }
                 args.getOrNull(15)?.let { if (it != "0" && it != "1") p += "launch: media chip is not 0 or 1" }
+                args.getOrNull(16)?.let { if (it != "0" && it != "1") p += "launch: Now Playing is not 0 or 1" }
             }
-            Verb.RECOVER, Verb.OLD_LIST, Verb.REMOVE, Verb.REMOVE_SYSTEM, Verb.RESET_DATA, Verb.BRING_CLEAR, Verb.BRING_STATUS -> need(0)
+            Verb.RECOVER, Verb.OLD_LIST, Verb.REMOVE, Verb.REMOVE_SYSTEM, Verb.RESET_DATA, Verb.BRING_CLEAR, Verb.BRING_STATUS, Verb.GUEST_FP_CLEAR -> need(0)
             Verb.GOOGLE_ACCOUNTS -> {
                 need(3)
                 arg(0, ID, "an image id")

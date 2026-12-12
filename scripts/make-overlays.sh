@@ -86,6 +86,7 @@ rm -f "$OUT/vold_patched" "$OUT/service.incremental_patched.so"
 "$DEBUGFS" -R "dump /system/apex/com.android.crashrecovery.apex $WORK/crashrecovery-aosp.apex" "$IMG" 2>/dev/null
 "$DEBUGFS" -R "dump /system/apex/com.google.android.crashrecovery_compressed.apex $WORK/crashrecovery-google-compressed.apex" "$IMG" 2>/dev/null
 "$DEBUGFS" -R "dump /system/apex/com.android.crashrecovery.capex $WORK/crashrecovery-aosp.capex" "$IMG" 2>/dev/null
+"$DEBUGFS" -R "dump /system/apex/com.google.android.crashrecovery.capex $WORK/crashrecovery-google.capex" "$IMG" 2>/dev/null
 python3 -I - "$WORK" "$OUT/vold_patched" "$OUT/service.incremental_patched.so" "$MADRID" <<'PYEOF'
 import hashlib, os, sys
 work, vold_out, inc_out, madrid = sys.argv[1:5]
@@ -154,6 +155,15 @@ BUILDS = [
         "service.incremental.so": "25979ef93ee4b1a781c16adc783febdba2462563e5a7e69f4ba24d011d4b8427",
         "crashrecovery-google-compressed.apex": "304784481c167b3d196c9ba8ce8d45ea7b59b04b2c061d0b19ed0a4e93574f50",
     }, [("vold", 0x104e2, NAME), ("vold", 0x7ab64, TRY_START), ("service.incremental.so", 0x6536b, NAME)]),
+    # OxygenOS 17 for the OnePlus Pad 4 (OPD2514, OP657AL1, CP2A.260605.016, 2026-10-22; 0.5.41 tablets):
+    # vold has the Find X9 Ultra IN layout (the only "\0vold\0" at 0x104e6, try_start's tbz w19, #0, +0xd4
+    # at 0x7ab64, each the binary's only one); service.incremental.so and the compressed crashrecovery APEX
+    # are that build's, byte for byte.
+    ("OxygenOS 17 CP2A.260605.016 (OnePlus Pad 4)", {
+        "vold": "092559c64563dff054aee3dbdef02cef34b08694e3af792229f25b0c90ef551b",
+        "service.incremental.so": "25979ef93ee4b1a781c16adc783febdba2462563e5a7e69f4ba24d011d4b8427",
+        "crashrecovery-google-compressed.apex": "304784481c167b3d196c9ba8ce8d45ea7b59b04b2c061d0b19ed0a4e93574f50",
+    }, [("vold", 0x104e6, NAME), ("vold", 0x7ab64, TRY_START), ("service.incremental.so", 0x6536b, NAME)]),
     # Project Infinity-X 4.1 for the Find X9 Ultra (lighthouse, CP2A.260605.016),
     # built from source: its own layout. start() takes the string at 0xe164
     # (adrp 0xe000 + add 0x164), try_start's tbz w19 is at 0x64d8c (+0xd4, as
@@ -316,6 +326,16 @@ BUILDS = [
         "service.incremental.so": "9f095536c0f612ce6bdaa70cb3cffd418f59e8f010f581496f65e9d47342dd15",
         "crashrecovery-google-compressed.apex": "42f37d0571bf61cdd2f6e3ce50f24d245db1f59f57b135223549c21944818a5d",
     }, [("vold", 0x12f06, NAME), ("vold", 0xa313c, TRY_START), ("service.incremental.so", 0x665b4, NAME)]),
+    # One UI 9.5 beta 2 (S948BXXU6ZZKU, FOTA delta from beta 1 ZZKN, 2026-12-05 patch, 0.5.57): vold, service.incremental.so
+    # and the crashrecovery capex rebuilt. vold's only "\0vold\0" moved to 0x12f57; try_start's tbz w19, #0, +0xd4 is
+    # still the binary's only one, at 0xa313c (after isDeclared("android.system.vold.IVold/default", now at
+    # 0x1f1c3)). service.incremental.so has the string at 0x666ab. The capex keeps AOSP's RescueParty.isDisabled
+    # (persist.sys.enable_rescue / persist.sys.disable_rescue / the DeviceConfig flag in service-crashrecovery.jar).
+    ("One UI 9.5 S948BXXU6ZZKU (Galaxy S26 Ultra, beta 2)", {
+        "vold": "acb2f2e2ec2baad2336eb0d3de25b6e80dd49afbd242be98be0d9f4ba81ea9fc",
+        "service.incremental.so": "c678f8c861e7da22197e5daf71df2c18076e6ac686f49a10aa3523a89fb220a6",
+        "crashrecovery-google-compressed.apex": "cea3c0da6cee8430656b637b5b6419c9a0ca7cb65a98550f0362604e379780fc",
+    }, [("vold", 0x12f57, NAME), ("vold", 0xa313c, TRY_START), ("service.incremental.so", 0x666aa, NAME)]),
     # PixelOS 17.0 (onyx, Redmi Turbo 4 Pro / POCO F7, CP2A.260605.016, PixelOS_onyx-17.0-20261115-0723, 0.5.35):
     # VoldNativeService::start() takes "vold" at 0xe00c (adrp 0xe000 + add 0xc at 0x63a60, then String16 and
     # operator new; the binary's only "\0vold\0", its other references are log tags around 0xa1154). try_start's
@@ -329,13 +349,43 @@ BUILDS = [
         "service.incremental.so": "65f64a5a2acceac6599c17f0c411d240df471ccb35671767db2bc6c77973c01e",
         "crashrecovery-aosp.capex": "9c91e1be46fc23edd010f94f306e1b337dad6bc525a967c9c7ccc2aa2a75acd2",
     }, [("vold", 0xe00b, NAME), ("vold", 0x6345c, TRY_START), ("service.incremental.so", 0x64540, NAME)]),
+    # Evolution X 12.4 (garnet, Redmi Note 13 Pro 5G, CP2A.260605.016, EvolutionX-17.0-20261117-garnet-12.4): the
+    # binary's only "\0vold\0" at 0xe1af; try_start's tbz w19, #0, +0xd4 at 0x6262c, right after isDeclared(
+    # "android.system.vold.IVold/default", adr 0x13ceb at 0x625e0) through the service manager's vtable +0x48 and
+    # mov w19, w0, as in PixelOS. service.incremental.so has the string at 0x64541 (as PixelOS's). Its crashrecovery
+    # capex is AOSP's com.android.crashrecovery.
+    ("Evolution X 12.4 CP2A.260605.016 (garnet)", {
+        "vold": "ace3c3036070caa0b0c1000e60edafd7cb7b1805eb47240ec33fc3efa4cb98a4",
+        "service.incremental.so": "518bbff8bc26c46fefbe82ef1884804ca8d74e03ef379a19829037b8841b3099",
+        "crashrecovery-aosp.capex": "cbc4c43512e71b213aaa37538988445c867fa811beaa4cbf313f020e5e049e76",
+    }, [("vold", 0xe1af, NAME), ("vold", 0x6262c, TRY_START), ("service.incremental.so", 0x64540, NAME)]),
+    # Android 18 developer preview GSI (gsi_gms_arm64, DP21.261120.006, SDK 37.2, test only): VoldNativeService::start()
+    # takes "vold" at 0xe15e (adrp 0xe000 + add 0x15e at 0x6cd30, then String16; the binary's only "\0vold\0", its
+    # other references are log tags around 0xab250). try_start's tbz w19, #0 is at 0x6bd20, after isDeclared(
+    # "android.system.vold.IVold/default", adr 0x143cf at 0x6bccc) through the service manager's vtable +0x48 and
+    # mov w19, w0, as in PixelOS. service.incremental.so has the string at 0x9b0b with its two lookups (adr at
+    # 0x40984, adrp + add at 0x42344). Its crashrecovery is Google's com.google.android.crashrecovery.capex.
+    ("Android 18 GSI DP21.261120.006", {
+        "vold": "790982645f9a3098eba9de352e0282536ffb3fed75468a36b111a508b65e54fd",
+        "service.incremental.so": "704c66e405d20876d783c933f5e085b697ee7bf48974f2fe26b41b977ffec15c",
+        "crashrecovery-google.capex": "120ceb39979afa65bab5032247afb72032f8dc81202cd150d0f4e4818baf2345",
+    }, [("vold", 0xe15d, NAME), ("vold", 0x6bd20, TRY_START), ("service.incremental.so", 0x9b0a, NAME)]),
+    # Android 18 Developer Preview for the Pixel 7 (panther_beta, DP21.261120.006, test only): the GSI's shape with
+    # try_start's tbz w19, #0 at 0x6a054 (after the IVold isDeclared, adr 0x143cf at 0x6a000, blr at 0x6a030, mov w19,
+    # w0); "vold" at 0xe15e (adrp 0xe000 + add 0x15e at 0x6b10c); service.incremental.so 0x9b0b (adr at 0x3e798,
+    # adrp + add at 0x40308). Google's crashrecovery capex.
+    ("Android 18 Pixel 7 DP21.261120.006", {
+        "vold": "a3c3e0081f73503c2b400f52118976d7d79af0003c73bb81b5f1973f54298a9f",
+        "service.incremental.so": "1339d102b7b94e15c0b0c55b2da5cdafc9535bffada6f6add31ff292c54bae9a",
+        "crashrecovery-google.capex": "3e1b708504c3e9ab5e4716ea9467f04938ce34162c3e985d3caa488d7e8343c6",
+    }, [("vold", 0xe15d, NAME), ("vold", 0x6a054, TRY_START), ("service.incremental.so", 0x9b0a, NAME)]),
 ]
 def read(name):
     p = os.path.join(work, name)
     return bytearray(open(p, "rb").read()) if os.path.isfile(p) else bytearray()
 def sha(d):
     return hashlib.sha256(d).hexdigest()
-data = {n: read(n) for n in ("vold", "service.incremental.so", "crashrecovery-google.apex", "crashrecovery-aosp.apex", "crashrecovery-google-compressed.apex", "crashrecovery-aosp.capex")}
+data = {n: read(n) for n in ("vold", "service.incremental.so", "crashrecovery-google.apex", "crashrecovery-aosp.apex", "crashrecovery-google-compressed.apex", "crashrecovery-aosp.capex", "crashrecovery-google.capex")}
 build = next((b for b in BUILDS if all(sha(data[n]) == want for n, want in b[1].items())), None)
 if madrid == "1" and (build is None or build[0] != MADRID_BUILD):
     sys.exit("vold: --madrid requires the pinned Madrid vold, incremental service and crashrecovery CAPEX")
@@ -379,7 +429,13 @@ fi
 decode "$WORK/services" "$WORK/services.jar"
 SMALI=$(grep -rl "Desired display mode specs from SurfaceFlinger are null" "$WORK/services" | head -1)
 [ -n "$SMALI" ] || { echo "LocalDisplayAdapter not found in services.jar" >&2; exit 1; }
-python3 -I "$ROOT/switcher/patches/display_mode_specs.py" "$SMALI"
+# Google's own SurfaceFlinger returns the specs, so the fallback is for ColorOS; the Android 18 preview GSI writes
+# the check with other registers and a goto, which the patcher does not know: left as Google wrote it there.
+if ! in_image /system/framework/oplus-services.jar && grep -A4 'Desired display mode specs from SurfaceFlinger are null' "$SMALI" | grep -q 'goto :goto_'; then
+    echo "LocalDisplayAdapter: Google's null mode specs check (goto shape), not patched (no OPPO SurfaceFlinger here)"
+else
+    python3 -I "$ROOT/switcher/patches/display_mode_specs.py" "$SMALI"
+fi
 DISPLAY_DIR="$(basename "$(dirname "$(dirname "$(dirname "$(dirname "$(dirname "$SMALI")")")")")")"
 # And never let the guest send user-key calls to the host's vold
 # (patches/guest_no_vold_keys.py).
@@ -467,6 +523,31 @@ done
 # guest_no_gatekeeper's guard, so it runs after that loop; a framework of another
 # shape is left as it is (no guest lock there, as before).
 KEY_DIRS="$KEY_DIRS $(python3 -I "$ROOT/switcher/patches/guest_local_lock.py" "$WORK/services")"
+# The guest's own fingerprint under a throwaway secure user (uid 90), enrolled with the guest PIN and
+# wiped on return; needs guest_local_lock's hooks (runs right after it), flag-gated by ONEOS_GUEST_FP_OWN,
+# a no-op without the flag (patches/guest_fp_own.py, helper OneOSGuestFp).
+# ONEOS_GUEST_FP_CHAIN=1 (the Android 18 preview set; the Pixel-family sets got them by hand, HANDOFF 11-29): the
+# per-set fingerprint patches in their order around guest_fp_own: One UI's enrolments never removed, the in-display
+# sensor's place, Samsung's optical touch and its arming; after it the cleanup and the hover
+# proximity. Each patcher is a plain assignment, so a refusal stops the build.
+if [ "${ONEOS_GUEST_FP_CHAIN:-0}" = 1 ]; then
+    for g in guest_no_biometric_remove guest_udfps_location guest_seh_touch guest_seh_arm; do
+        NEW=$(python3 -I "$ROOT/switcher/patches/$g.py" "$WORK/services")
+        KEY_DIRS="$KEY_DIRS $NEW"
+    done
+fi
+KEY_DIRS="$KEY_DIRS $(python3 -I "$ROOT/switcher/patches/guest_fp_own.py" "$WORK/services")"
+if [ "${ONEOS_GUEST_FP_CHAIN:-0}" = 1 ]; then
+    # (guest_seh_touch_refresh not: guest_seh_touch already brings its helper.)
+    for g in guest_face_own guest_fp_own_cleanup guest_prox_hover; do
+        NEW=$(python3 -I "$ROOT/switcher/patches/$g.py" "$WORK/services")
+        KEY_DIRS="$KEY_DIRS $NEW"
+    done
+fi
+# A face feature the framework did not ask about is skipped instead of overflowing its answer arrays (Samsung's
+# face HAL returns more; system_server died after each face enrolment, Pixel 18 on the A36;
+# patches/guest_face_feature_guard.py).
+KEY_DIRS="$KEY_DIRS $(python3 -I "$ROOT/switcher/patches/guest_face_feature_guard.py" "$WORK/services")"
 # The guest's own idmap2d instead of One UI's (patches/guest_own_idmap.py).
 KEY_DIRS="$KEY_DIRS $(python3 -I "$ROOT/switcher/patches/guest_own_idmap.py" "$WORK/services")"
 # A WebView zygote that cannot start is logged, not fatal (S24 Ultra, Find X9
@@ -535,6 +616,11 @@ KEY_DIRS="$KEY_DIRS $(python3 -I "$ROOT/switcher/patches/oplus_soundtrigger_no_h
 # rebooted: the reboot took One UI's audio HAL process and the guest's audio down, again
 # and again (patches/guest_soundtrigger_no_reboot.py, 0.4.64).
 KEY_DIRS="$KEY_DIRS $(python3 -I "$ROOT/switcher/patches/guest_soundtrigger_no_reboot.py" "$WORK/services")"
+# Pixel's Now Playing without Pixel's audio DSP (12-06): for ASI and the Now Playing app, while
+# oneos.ambient_st is 1 (oneos_switch.sh, with the guest's OneOSAmbientTrigger helper), the
+# framework's fake sound-trigger module is listed first under its own arch, so Google's music
+# detector loads there (patches/guest_soundtrigger_ambient.py, patches/now-playing).
+KEY_DIRS="$KEY_DIRS $(python3 -I "$ROOT/switcher/patches/guest_soundtrigger_ambient.py" "$WORK/services" "$ROOT/switcher/patches/now-playing/OneOSSoundTriggerOrder.smali")"
 # Pixel's Comfort View as a color matrix, like Night Light (run 43: the switch
 # did nothing; patches/comfort_view_bridge.py). Left out, with a warning, on an
 # image without ColorDisplayService.setUp, and not run for ColorOS: its
@@ -563,6 +649,12 @@ if [ "${SERVICES_SHA%% *}" = f669c8373f10043d674cc3cd7391627de4d6d958fe5ebb8b5dd
    { [ "${ONEOS_COLOROS_PARITY:-0}" = 1 ] && [ "${IMAGE_SHA%% *}" = eec6c10581657b17f3164d6f964c749b351c4a7ec07233840da5f6a0ce28a47c ]; }; then
     KEY_DIRS="$KEY_DIRS $(python3 -I "$ROOT/switcher/patches/twinity_services_dex.py" "$WORK/services")"
 fi
+# HyperOS: the launcher's back-gesture edge strips (GestureStubLeft/Right, 20 dp) widened to 30 dp: a Galaxy's
+# panel reports an edge swipe's first position 66 to 85 px in, outside the 73 px strip, so back swipes missed
+# (S26 Ultra, 2026-11-28; patches/hyperos_gesture_edge.py, OneOSGestureEdge.java).
+if in_image /system/system_ext/framework/miui-services.jar; then
+    KEY_DIRS="$KEY_DIRS $(python3 -I "$ROOT/switcher/patches/hyperos_gesture_edge.py" "$WORK/services" "$ROOT/switcher/patches/OneOSGestureEdge.smali")" || exit 1
+fi
 # One UI images (set oneui95 r3): Privacy Display binder calls safe without a controller (CoreRune flags off).
 if "$DEBUGFS" -R "cat /system/build.prop" "$IMG" 2>/dev/null | grep -q '^ro.build.version.oneui='; then
     KEY_DIRS="$KEY_DIRS $(python3 -I "$ROOT/switcher/patches/oneui_privacy_display_null_safe.py" "$WORK/services")" || exit 1
@@ -573,28 +665,49 @@ if "$DEBUGFS" -R "cat /system/build.prop" "$IMG" 2>/dev/null | grep -q '^ro.buil
     # Set r6: a vendor <signer> stanza emptied by ignore_mac_permissions_package is dropped, not fatal
     # ("Unable to load SELinux MMAC policy" on the A07, S23 and Fold8).
     KEY_DIRS="$KEY_DIRS $(python3 -I "$ROOT/switcher/patches/oneui_mmac_empty_signer.py" "$WORK/services")" || exit 1
+elif grep -qs 'ignore_mac_permissions_package' "$WORK"/services/smali*/com/android/server/pm/SELinuxMMAC.smali &&
+     grep -qs 'Only seinfo tag XOR' "$WORK"/services/smali*/com/android/server/pm/Policy\$PolicyBuilder.smali; then
+    # Android 18 preview (Pixel 18): the same flag, with the check in Policy$PolicyBuilder.build() (S22 Ultra on
+    # One UI 8, e59d3ff6f114f4ab: "Unable to load SELinux MMAC policy" with the phone's older vendor stanzas; the same on
+    # the Galaxy A07 with pixel18 r7, d5aa03bfda3782a8 and 508656e3c29b3e99).
+    KEY_DIRS="$KEY_DIRS $(python3 -I "$ROOT/switcher/patches/oneui_mmac_empty_signer.py" "$WORK/services")" || exit 1
 fi
 # A dex the added OneOS classes push past 65536 method references (the Pixel 9
 # Pro XL's classes2: 65568) gets them moved to a dex of their own after the
 # last one: one jar, one class loader, so they keep their package access.
 # Builds that fit are unchanged.
-if ! java -jar "$APKTOOL" b -q -o "$WORK/rebuilt.jar" "$WORK/services" 2> "$WORK/apktool.err"; then
+# The Android 18 preview has two such dex files (smali_classes2 and smali_classes3): each one that apktool
+# refuses gives up its OneOS classes, until the build goes through.
+OWN=
+TRIES=0
+until java -jar "$APKTOOL" b -f -q -o "$WORK/rebuilt.jar" "$WORK/services" 2> "$WORK/apktool.err"; do
+    # -f: a failed build leaves half-written dex files in services/build, and apktool reuses a cached dex for a
+    # smali folder it thinks unchanged (Android 18 preview: classes3.dex all zeros).
     FULL=$(sed -n 's/.*Could not smali folder: \(smali[_a-z0-9]*\).*/\1/p' "$WORK/apktool.err" | head -1)
-    if [ -z "$FULL" ] || ! grep -q 'Unsigned short value out of range' "$WORK/apktool.err" ||
-       [ -z "$(cd "$WORK/services/$FULL" && find . -name 'OneOS*.smali')" ]; then
+    TRIES=$((TRIES + 1))
+    if [ $TRIES -gt 8 ] || [ -z "$FULL" ] || [ "$FULL" = "$OWN" ] || ! grep -q 'Unsigned short value out of range' "$WORK/apktool.err"; then
         cat "$WORK/apktool.err" >&2
         exit 1
     fi
-    LAST=$(ls -d "$WORK"/services/smali_classes* 2>/dev/null | sed 's/.*smali_classes//' | sort -n | tail -1)
-    OWN="smali_classes$((${LAST:-1} + 1))"
+    if [ -z "$OWN" ]; then
+        LAST=$(ls -d "$WORK"/services/smali_classes* 2>/dev/null | sed 's/.*smali_classes//' | sort -n | tail -1)
+        OWN="smali_classes$((${LAST:-1} + 1))"
+        KEY_DIRS="$KEY_DIRS $OWN"
+    fi
+    # No OneOS class left there (the Android 18 preview with ONEOS_GUEST_FP_CHAIN=1: the fingerprint patches grow
+    # smali_classes2's own classes too): the largest package no patcher touched goes instead.
+    if [ -z "$(cd "$WORK/services/$FULL" && find . -name 'OneOS*.smali')" ]; then
+        mkdir -p "$WORK/services/$OWN"
+        P=$(python3 -I "$ROOT/scripts/dex-split-move.py" "$WORK/services" "$FULL" "$OWN" "$WORK/services.decoded") || { cat "$WORK/apktool.err" >&2; exit 1; }
+        echo "services.jar: $FULL is past 65536 method references, package $P moved to $OWN"
+        continue
+    fi
     (cd "$WORK/services/$FULL" && find . -name 'OneOS*.smali') | while read -r f; do
         mkdir -p "$WORK/services/$OWN/$(dirname "$f")"
         mv "$WORK/services/$FULL/$f" "$WORK/services/$OWN/$f"
         echo "services.jar: $FULL is past 65536 method references, $f moved to $OWN"
     done
-    java -jar "$APKTOOL" b -q -o "$WORK/rebuilt.jar" "$WORK/services"
-    KEY_DIRS="$KEY_DIRS $OWN"
-fi
+done
 cp "$WORK/services.jar" "$OUT/services_patched.jar"
 for d in $(printf '%s\n' "$DISPLAY_DIR" $KEY_DIRS | sort -u); do
     DEX="$(echo "$d" | sed 's/^smali_//; s/^smali$/classes/').dex"
@@ -656,6 +769,15 @@ if in_image /system/framework/oplus-services.jar; then
     # light (Samsung has none; patches/oplus_zen_light.py).
     NEW=$(python3 -I "$ROOT/switcher/patches/oplus_zen_light.py" "$WORK/oplus")
     DIRS=$(printf '%s\n' $DIRS $NEW | sort -u)
+    # O-Haptics: OPPO's linear-motor and RichTap vibrator steps played on the Galaxy's vibrator
+    # (OneOSLinearHaptics, patches/coloros_ohaptics_wire.py). guards.txt names it, and only then does
+    # guest_prepare.sh turn ColorOS's vibrator features on.
+    OHAPTICS=0
+    if [ "${ONEOS_OHAPTICS:-1}" = 1 ] && ls "$WORK"/oplus/smali*/com/android/server/vibrator/PerformOplusPrebakedStep.smali >/dev/null 2>&1; then
+        NEW=$(python3 -I "$ROOT/switcher/patches/coloros_ohaptics_wire.py" "$WORK/oplus" "$ROOT/switcher/patches/ohaptics")
+        DIRS=$(printf '%s\n' $DIRS $NEW | sort -u)
+        OHAPTICS=1
+    fi
     java -jar "$APKTOOL" b -q -o "$WORK/oplus-rebuilt.jar" "$WORK/oplus"
     cp "$WORK/oplus-services.jar" "$OUT/oplus-services_patched.jar"
     for d in $DIRS; do
@@ -665,6 +787,20 @@ if in_image /system/framework/oplus-services.jar; then
         (cd "$WORK/odex" && zip -q -0 "$OUT/oplus-services_patched.jar" "$DEX")
         echo "built $OUT/oplus-services_patched.jar (replaced $DEX)"
     done
+    # Auto-select on 60/120 Hz-only panels (every Galaxy bar phone ColorOS runs on): ColorOS turns Auto (rate 0) into a
+    # fixed 60 Hz (adjustPreferredModeId -> getDefaultRefreshRateId), never allows group switching and pins [120, 120]
+    # on each app switch, so it sat at 60 Hz and flicked to 120 for a moment per app switch (A36 12-07: choppy
+    # animations). PR #456's scripts/coloros-vrr-auto-runtime-patch.py, with guest_prepare.sh's refresh_rate_config
+    # remap: Auto passes [60, 120] to SurfaceFlinger. Images of another shape are left as they are.
+    VRR="$ROOT/scripts/coloros-vrr-auto-runtime-patch.py"
+    if [ "${ONEOS_VRR_AUTO:-1}" = 1 ] && python3 -I "$VRR" --check "$OUT/oplus-services_patched.jar" 2>/dev/null | grep -q '^OK: unpatched'; then
+        python3 -I "$VRR" --patch "$OUT/oplus-services_patched.jar" "$WORK/oplus-vrr.jar"
+        python3 -I "$VRR" --check "$WORK/oplus-vrr.jar" | grep -q '^OK: patched'
+        mv "$WORK/oplus-vrr.jar" "$OUT/oplus-services_patched.jar"
+        echo "oplus-services_patched.jar: Auto-select refresh 60-120 Hz (coloros-vrr-auto-runtime-patch.py)"
+    else
+        echo "oplus-services_patched.jar: no Auto-select refresh patch (off, or not the shape coloros-vrr-auto-runtime-patch.py knows)"
+    fi
 else
     rm -f "$OUT/oplus-services_patched.jar"
     echo "oplus-services.jar: not in the image, nothing to patch"
@@ -789,6 +925,13 @@ if in_image $MIUI_JAR; then
     # IMiCharge service on a Galaxy, so HyperOS showed no fast or super charging.
     NEW=$(python3 -I "$ROOT/switcher/patches/miui_quick_charge.py" "$WORK/miui" "$ROOT/switcher/patches/OneOSMiCharge.smali")
     DIRS=$(printf '%s\n' $DIRS $NEW | sort -u)
+    # HyperOS's whole-screen Privacy Display on Samsung's privacy panel (patches/hyperos_privacy_panel.py,
+    # docs/hyperos-privacy-display.md): Xiaomi's displayfeature HAL is not on a Galaxy, so the panel never
+    # changed; DisplayPrivacyImpl's state now goes to /sys/class/lcd/panel/screen_mode as One UI's does.
+    if grep -rqs "DisplayPrivacyImpl" "$WORK/miui"/smali*/com/android/server/wm/ 2>/dev/null; then
+        NEW=$(python3 -I "$ROOT/switcher/patches/hyperos_privacy_panel.py" "$WORK/miui" "$ROOT/switcher/patches/OneOSPrivacyPanel.smali")
+        DIRS=$(printf '%s\n' $DIRS $NEW | sort -u)
+    fi
     java -jar "$APKTOOL" b -q -o "$WORK/miui-rebuilt.jar" "$WORK/miui"
     cp "$WORK/miui-services.jar" "$OUT/miui-services_patched.jar"
     for d in $DIRS; do
@@ -887,6 +1030,24 @@ if in_image $MIUI_JAR; then
     "$DEBUGFS" -R "dump $AH_LIB $WORK/libaudiohal_aidl.so" "$IMG" 2>/dev/null
     python3 -I "$ROOT/switcher/patches/hyperos_audio_ext.py" "$WORK/libaudiohal_aidl.so" "$OUT/libaudiohal_aidl_patched.so"
     rm -f "$WORK/libaudiohal_aidl.so"
+    # libsurfaceflinger.so of HyperOS OS4.0.5.0.XFRMIXM Global (by sha256; any other build keeps the
+    # libsurfaceflinger_patched.so made for it by hand with hyperos_sf_group.py / hyperos_dolby_mapper.py):
+    # the display mode group read whole (patches/hyperos_sf_group.py), then the layers' privacy state sent
+    # to the Qualcomm composer as privacy regions (patches/hyperos_sf_privacy_regions.py,
+    # docs/hyperos-privacy-display.md): Xiaomi's hook for it is empty, so on Samsung's privacy panel
+    # HyperOS's privacy for notifications and for a chosen app's window did nothing.
+    SF_LIB=/system/system_ext/lib64/libsurfaceflinger.so
+    if in_image $SF_LIB; then
+        "$DEBUGFS" -R "dump $SF_LIB $WORK/libsurfaceflinger.so" "$IMG" 2>/dev/null
+        case "$(sha256sum "$WORK/libsurfaceflinger.so" | cut -d' ' -f1)" in
+        795d4a96c32007a612fc62956fabd40fb2c279b4ddb83e625c122d633239c8ad)
+            python3 -I "$ROOT/switcher/patches/hyperos_sf_group.py" "$WORK/libsurfaceflinger.so" "$WORK/libsurfaceflinger_group.so" || exit 1
+            python3 -I "$ROOT/switcher/patches/hyperos_sf_privacy_regions.py" "$WORK/libsurfaceflinger_group.so" "$OUT/libsurfaceflinger_patched.so" || exit 1
+            ;;
+        *)  echo "libsurfaceflinger.so: not the build the privacy regions were read on; libsurfaceflinger_patched.so not built here" ;;
+        esac
+        rm -f "$WORK/libsurfaceflinger.so" "$WORK/libsurfaceflinger_group.so"
+    fi
     # socket_exec (switcher/native): guest_start.sh starts hyos_spawner with
     # it, the service that runs HyperOS's rust packages (the launcher).
     cp -f "$ROOT/switcher/native/bin/socket_exec" "$OUT/socket_exec"
@@ -900,6 +1061,12 @@ if in_image $MIUI_JAR; then
     "$DEBUGFS" -R "dump $FW_JAR $WORK/framework.jar" "$IMG" 2>/dev/null
     decode "$WORK/fw" "$WORK/framework.jar"
     DIRS=$(python3 -I "$ROOT/switcher/patches/hyperos_framework.py" "$WORK/fw")
+    # HyperOS's gaze alert on a Galaxy (S26 Ultra; docs/hyperos-privacy-display.md): "a privacy layer is on
+    # the screen" reaches the Security app from the guest's system_server instead of SurfaceFlinger
+    # (patches/hyperos_shield_info_bridge.py, OneOSShieldInfo.java). Nothing in a framework without the class.
+    DIRS="$DIRS $(python3 -I "$ROOT/switcher/patches/hyperos_shield_info_bridge.py" "$WORK/fw" "$ROOT"/switcher/patches/OneOSShieldInfo*.smali)" || exit 1
+    DIRS=$(printf '%s
+' $DIRS | sort -u)
     java -jar "$APKTOOL" b -q -o "$WORK/fw-rebuilt.jar" "$WORK/fw"
     cp "$WORK/framework.jar" "$OUT/framework_patched.jar"
     for d in $DIRS; do
@@ -923,6 +1090,11 @@ if in_image $MIUI_JAR; then
     "$DEBUGFS" -R "dump $MFW_JAR $WORK/miui-framework.jar" "$IMG" 2>/dev/null
     decode "$WORK/mfw" "$WORK/miui-framework.jar"
     DIRS=$(python3 -I "$ROOT/switcher/patches/hyperos_displayfeature_stub.py" "$WORK/mfw")
+    # The gaze alert's "face enrolled" and "featured device" checks, for the Security app only and only in a
+    # session with the sensing stand-in (patches/hyperos_face_enrolled.py, OneOSFaceGate.java, OneOSAon.java).
+    DIRS="$DIRS $(python3 -I "$ROOT/switcher/patches/hyperos_face_enrolled.py" "$WORK/mfw" "$ROOT/switcher/patches/OneOSFaceGate.smali")" || exit 1
+    DIRS=$(printf '%s
+' $DIRS | sort -u)
     java -jar "$APKTOOL" b -q -o "$WORK/mfw-rebuilt.jar" "$WORK/mfw"
     cp "$WORK/miui-framework.jar" "$OUT/miui-framework_patched.jar"
     for d in $DIRS; do
@@ -1395,7 +1567,11 @@ SITES = {"9896c0cba131": 0x470bc8, "a09087821954": 0x471178,
          # OnePlus OxygenOS 16 (CPH2745, Android 16): a status check (tbnz) comes between the
          # load and the cbz; cbz x8 -> +0x4c at 0x5d9bb8, the same bytes (code segment 0x2a0000,
          # file offset == vaddr).
-         "b8dc0a4def28": 0x5d9bb8}
+         "b8dc0a4def28": 0x5d9bb8,
+         # OnePlus OxygenOS 17 for the Pad 4 (OPD2514, CP2A.260605.016, 0.5.41 tablets): bl
+         # AIBinder_getExtension at 0x470a50, ldr x8, cbz x8 -> +0x4c at 0x470a58, then bl
+         # IQtiComposer3Client::fromBinder (code segment 0x1d0000, file offset == vaddr).
+         "57239975c39b": 0x470a58}
 # vivo OriginOS 17 (MediaTek, X500 Pro Max CP2A.260605.016): after init, main()
 # registers MediaTek's MtkSF_ext as vendor.mediatek.framework.mtksf_ext.IMtkSF_ext/
 # default, a VINTF-stable binder only the guest's own manifest declares. One UI's
@@ -1816,6 +1992,47 @@ else
     echo "NothingLauncher3.apk: not in the image, drawer left as it is"
 fi
 
+# Google's face enrolment with Samsung's face HAL (switcher/patches/
+# pixel_face_enroll_pct.py): the HAL reports no head poses, only a remaining
+# count, so the ring never filled and nobody knew when enrolment was done (the
+# owner, A36 Pixel 18, 12-06). The header shows the percentage, the ring fills
+# with it, and Samsung's text-less "turn your head" codes get a hint.
+# guest_prepare.sh binds SettingsGoogle_patched.apk over the image's only when
+# that is the APK it was made from (SettingsGoogle_patched.apk.src_sha256).
+SG_APK=""
+for p in /system/system_ext/priv-app/SettingsGoogle/SettingsGoogle.apk /system_ext/priv-app/SettingsGoogle/SettingsGoogle.apk; do
+    in_image "$p" && { SG_APK=$p; break; }
+done
+rm -f "$OUT/SettingsGoogle_patched.apk" "$OUT/SettingsGoogle_patched.apk.src_sha256"
+if [ -n "$SG_APK" ]; then
+    "$DEBUGFS" -R "dump $SG_APK $WORK/SettingsGoogle.apk" "$IMG" 2>/dev/null
+    patch_apk_dex "$WORK/SettingsGoogle.apk" "$WORK/SettingsGoogle_face.apk" pixel_face_enroll_pct.py \
+        'Lcom/google/android/settings/future/biometrics/faceenroll/SegmentedRingController;' "face enrolment progress"
+    # Then side fingerprint enrolment (pixel_sfps_pause_enroll.py): on a Galaxy with a side sensor Google's screen
+    # crashed on the HAL extension's IllegalArgumentException (A15, 0.5.62, d64d77ce6eaece00).
+    SG_IN="$WORK/SettingsGoogle.apk"; [ -f "$WORK/SettingsGoogle_face.apk" ] && SG_IN="$WORK/SettingsGoogle_face.apk"
+    patch_apk_dex "$SG_IN" "$OUT/SettingsGoogle_patched.apk" pixel_sfps_pause_enroll.py \
+        'Lcom/google/android/settings/biometrics/sfps/widget/PauseEnrollUseCase;' "side fingerprint enrolment"
+    [ -f "$OUT/SettingsGoogle_patched.apk" ] || [ ! -f "$WORK/SettingsGoogle_face.apk" ] ||
+        mv "$WORK/SettingsGoogle_face.apk" "$OUT/SettingsGoogle_patched.apk"
+    rm -f "$WORK/SettingsGoogle_face.apk"
+    # 0.5.64 (Pixel 18 on One UI 8, S22 Ultra 76c80deb53d39ccd: Settings crashed in its search index, "No static method
+    # shouldShowAvoidBadWifiToggle(Context, int) in class ConnectivitySettingsManager", One UI 8's connectivity module
+    # lacks it): the same guard Nothing's Settings got (nothing-a-a16 r4). Only for the pixel18-a16 build
+    # (ONEOS_SETTINGS_A16_CONN=1, with make-a16-set.sh); the try blocks cost nothing where the member exists.
+    if [ "${ONEOS_SETTINGS_A16_CONN:-0}" = 1 ]; then
+        SC_IN="$WORK/SettingsGoogle.apk"; [ -f "$OUT/SettingsGoogle_patched.apk" ] && SC_IN="$OUT/SettingsGoogle_patched.apk"
+        patch_apk_dex "$SC_IN" "$WORK/SettingsGoogle_conn.apk" nothing_settings_a16_connectivity.py \
+            'Lcom/android/settings/wifi/CellularFallbackPreferenceController;' "One UI 8 connectivity calls"
+        [ ! -f "$WORK/SettingsGoogle_conn.apk" ] || mv "$WORK/SettingsGoogle_conn.apk" "$OUT/SettingsGoogle_patched.apk"
+    fi
+    [ ! -f "$OUT/SettingsGoogle_patched.apk" ] ||
+        sha256sum "$WORK/SettingsGoogle.apk" | cut -d' ' -f1 > "$OUT/SettingsGoogle_patched.apk.src_sha256"
+    rm -f "$WORK/SettingsGoogle.apk"
+else
+    echo "SettingsGoogle.apk: not in the image, face enrolment left as it is"
+fi
+
 # Nothing OS's About phone with the phone's own hardware (switcher/overlays/
 # nothing_about): its own-phone mode, the Fold's cameras and picture. Only for
 # an image with Nothing's Settings; guest_prepare.sh installs it on the F8U.
@@ -2001,6 +2218,12 @@ if "$DEBUGFS" -R "cat /system/build.prop" "$IMG" 2>/dev/null | grep -q '^ro.buil
     EXTRA="telephonycore npumanager webapp"
     echo "One UI image: also the image's $EXTRA (modules One UI 9.0 has none of)"
 fi
+# A preview image (the Android 18 Developer Preview: codename DEV): its statsd and uprobestats too (guest_prepare.sh
+# mounts them; One UI's statsd lacks the newer symbols its framework uses).
+if "$DEBUGFS" -R "cat /system/build.prop" "$IMG" 2>/dev/null | grep '^ro.build.version.codename=' | grep -qv '=REL$'; then
+    EXTRA="$EXTRA os.statsd uprobestats"
+    echo "preview image: also the image's os.statsd uprobestats"
+fi
 if ! in_image /system/framework/framework-telecom.jar; then
     EXTRA="$EXTRA telephonycore conscrypt profiling"
     echo "no platform framework-telecom.jar: also the image's $EXTRA"
@@ -2009,7 +2232,8 @@ for name in art i18n runtime sdkext nfcservices tethering crashrecovery cellbroa
             extservices permission wifi appsearch mediaprovider adservices rkpd \
             healthfitness ondevicepersonalization configinfrastructure bt $EXTRA; do
     rm -f "$WORK/m.apex" "$WORK/m.capex"
-    for f in com.android.$name.apex com.android.$name.capex com.google.android.$name.apex \
+    # com.google.android.<name>.capex: Google's own GSI (the Android 18 preview).
+    for f in com.android.$name.apex com.android.$name.capex com.google.android.$name.apex com.google.android.$name.capex \
              com.google.android.${name}_compressed.apex com.google.android.${name}_tplus_compressed.apex; do
         "$DEBUGFS" -R "dump /system/apex/$f $WORK/m.capex" "$IMG" 2>/dev/null
         [ -s "$WORK/m.capex" ] || continue
@@ -2069,7 +2293,8 @@ GMSAPEX=$("$DEBUGFS" -R "ls -p /system/product/apex" "$IMG" 2>/dev/null |
 # ColorOS images carry the same APEX but their own GmsCore in my_product/priv-app,
 # and neither folder.
 if [ -n "$GMSAPEX" ] && { in_image /my_product/priv-app/GmsCore ||
-        ! { in_image /system/product/priv-app/PrebuiltGmsCore/app_chimera || in_image /system/product/priv-app/GmsCore/m; }; }; then
+        ! { in_image /system/product/priv-app/PrebuiltGmsCore/app_chimera || in_image /system/product/priv-app/PrebuiltGmsCore/m ||
+            in_image /system/product/priv-app/GmsCore/m; }; }; then
     echo "payload gmssystem: $GMSAPEX is there but in neither Pixel's nor vivo's layout (no product PrebuiltGmsCore/app_chimera or GmsCore/m, or its own GmsCore in my_product): none staged"
     GMSAPEX=""
 fi

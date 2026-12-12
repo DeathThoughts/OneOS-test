@@ -407,7 +407,7 @@ object ShellScan {
  * phone's user data, reboots, settings, package wipes or mounts.
  */
 object StageAudit {
-    val VERBS = listOf("stock-parts", "guest-runtime", "guest-module", "guest-module-state", "begin", "receive", "keep-raw", "keep-files", "table", "env", "finish", "launch", "recover", "old-list", "purge", "restore", "remove", "remove-system", "tool-app", "reset-data", "selfupdate", "bring-collect", "bring-clear", "bring-status", "bring-forget", "bring-catalog", "google-accounts", "bring-add", "oneui-media", "debloat")
+    val VERBS = listOf("stock-parts", "guest-runtime", "guest-module", "guest-module-state", "begin", "receive", "keep-raw", "keep-files", "table", "env", "finish", "launch", "recover", "old-list", "purge", "restore", "remove", "remove-system", "tool-app", "reset-data", "selfupdate", "bring-collect", "bring-clear", "bring-status", "bring-forget", "bring-catalog", "google-accounts", "bring-add", "oneui-media", "debloat", "guest-fp-clear")
 
     val ALLOWED: Set<String> = setOf(
         "umask", "[", "echo", "printf", "id", "stat", "awk", "sed", "grep", "sort", "head", "tail", "cut", "tr", "wc",
@@ -421,6 +421,8 @@ object StageAudit {
         // The album picker: oneui-media writes its list of unticked albums with mktemp beside it, and
         // prints each album's path in base64 (both checked below).
         "mktemp", "base64",
+        // 0.5.57: guest-fp-clear clears gatekeeper's record of the guests' fingerprint user (GUEST_FP_SERVICE only).
+        "service",
     )
 
     private val WRITES = setOf("mkdir", "mv", "cp", "rm", "chown", "chmod", "rmdir")
@@ -470,6 +472,16 @@ object StageAudit {
      * second. `sleep 1` there, and no other sleep anywhere.
      */
     private const val LAUNCH_WAIT_FUNCTION = "switch_verdict"
+
+    /**
+     * Fingerprints added in guest systems (0.5.57): do_guest_fp_clear's two writes outside the stage. It deletes
+     * files (rm -f, never -r) of exactly the guests' fingerprint user's two driver folders, the loop over
+     * GUEST_FP_WORDS (User_90 only: never One UI's User_0 or another user), and clears gatekeeper's record of uid 90
+     * with the one service call GUEST_FP_SERVICE. Nothing else in the script names those folders or calls service.
+     */
+    private const val GUEST_FP_FUNCTION = "do_guest_fp_clear"
+    private val GUEST_FP_WORDS = listOf("\"\$DATA/vendor/biometrics/fp/User_90/\"*", "\"\$DATA/vendor/biometrics/info/User_90/\"*")
+    private val GUEST_FP_SERVICE = listOf("call", "android.service.gatekeeper.IGateKeeperService", "5", "i32", "90")
     private const val UPSRC_VALUE = "\"\$DATA/user/0/\$APP_PACKAGE/files/oneos-update/OneOS.apk\""
     private val SELFUPDATE_PM = listOf("install", "-r", "--pkg", "\"\$APP_PACKAGE\"", "\"\$upapk\"")
     private val SELFUPDATE_AM = listOf("start", "-n", "\"\$APP_PACKAGE/.ui.MainActivity\"")
@@ -698,6 +710,8 @@ object StageAudit {
             if (l.variable == "MFROM" && l.words != MFROM_WORDS) p += "line ${l.line}: for MFROM in ${l.words.joinToString(" ")}"
             if (l.variable == "HELPER" && l.words != HELPER_WORDS) p += "line ${l.line}: for HELPER in ${l.words.joinToString(" ")}"
             if (l.variable == "BFROM" && l.words !in BFROM_WORDS) p += "line ${l.line}: for BFROM in ${l.words.joinToString(" ")}"
+            if (l.variable == "GFP" && l.words != GUEST_FP_WORDS) p += "line ${l.line}: for GFP in ${l.words.joinToString(" ")}"
+            if (l.variable != "GFP" && l.words.any { it.contains("/biometrics") }) p += "line ${l.line}: for ${l.variable} over a biometrics folder"
         }
         for (a in scan.assignments) {
             if (GA_SOURCE.containsMatchIn(a.value)) p += "account queue paths cannot be aliased"
@@ -726,6 +740,7 @@ object StageAudit {
                 "GA_PENDING" -> if (a.value != GA_PENDING_VALUE || a.function != GA_FUNCTION) p += "invalid GA_PENDING assignment"
                 "GA_TMP" -> if (a.value != GA_TMP_VALUE || a.function != GA_FUNCTION) p += "invalid GA_TMP assignment"
                 "OMEDIA_ROOT" -> if (a.value != OMEDIA_ROOT_VALUE || a.function != ONEUI_LIST_FUNCTION) p += "line ${a.line}: OMEDIA_ROOT=${a.value}"
+                "GFP" -> p += "line ${a.line}: GFP=${a.value} (only the guest-fp-clear loop sets it)"
                 "ref" -> if (a.value != BRING_REF_VALUE) p += "line ${a.line}: ref=${a.value}"
                 "OLD_PARENT" -> if (a.value != "\"\$DATA/local/tmp\"") p += "line ${a.line}: OLD_PARENT=${a.value}"
                 "OLDDIR" -> if (a.value != "\"\$OLD_PARENT/\$1\"" || a.function != PURGE_FUNCTION) p += "line ${a.line}: OLDDIR=${a.value}"
@@ -791,6 +806,7 @@ object StageAudit {
                     if (args != ONEUI_X_MKTEMP && !accountTemp) p += "invalid mktemp path or context"
                 }
                 "base64" -> if (args.isNotEmpty()) p += "line ${c.line}: base64 ${args.joinToString(" ")}"
+                "service" -> if (args != GUEST_FP_SERVICE || c.function != GUEST_FP_FUNCTION) p += "line ${c.line}: service ${args.joinToString(" ")}"
             }
             if (c.function == MIGRATE_FUNCTION && (n in WRITES || n in WRITE_HELPERS || n == "to_attic") &&
                 !(n == "mv" && args in MIGRATE_MOVES)
@@ -832,6 +848,7 @@ object StageAudit {
                 for (a in paths) {
                     if (bringCopy && a == "\"\$BFROM\"") continue
                     if (n == "chmod" && a == "\"\$TOOLF\"" && c.function == TOOL_APP_FUNCTION) continue
+                    if (n == "rm" && a == "\"\$GFP\"" && c.function == GUEST_FP_FUNCTION) continue
                     if (!stagePath(a, c.function, loopVars)) p += "line ${c.line}: $n $a is not under the stage"
                 }
             }
