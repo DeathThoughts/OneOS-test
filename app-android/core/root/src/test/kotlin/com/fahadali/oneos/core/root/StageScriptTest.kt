@@ -1984,9 +1984,12 @@ class StageScriptTest {
         val launch = listOf("session", "4", "0123456789abcdef", "0", "1", "0", "0", "0", "0", "5", "500")
         assertTrue(RootScript.problems(RootScript.Verb.LAUNCH, launch + "2").isNotEmpty())
         assertTrue(RootScript.problems(RootScript.Verb.LAUNCH, launch + listOf("0", "2")).isNotEmpty())
-        // The full 16-argument launch carries scheduler trials and mediaChip; 17 is invalid.
+        // The full 17-argument launch carries scheduler trials, mediaChip and Now Playing (upstream 0.5.71 added Now
+        // Playing, the fork's 17th); 18 is invalid.
         assertTrue(RootScript.problems(RootScript.Verb.LAUNCH, launch + listOf("0", "0", "0", "0", "1")).isEmpty())
-        assertTrue(RootScript.problems(RootScript.Verb.LAUNCH, launch + listOf("0", "0", "0", "0", "1", "0")).isNotEmpty())
+        assertTrue(RootScript.problems(RootScript.Verb.LAUNCH, launch + listOf("0", "0", "0", "0", "1", "0")).isEmpty())
+        assertTrue(RootScript.problems(RootScript.Verb.LAUNCH, launch + listOf("0", "0", "0", "0", "1", "2")).isNotEmpty())
+        assertTrue(RootScript.problems(RootScript.Verb.LAUNCH, launch + listOf("0", "0", "0", "0", "1", "0", "0")).isNotEmpty())
     }
 
     @Test
@@ -2050,7 +2053,9 @@ class StageScriptTest {
     fun nowPlayingChoiceIsScopedToPixel18() = eachShell { fr ->
         val s = Stager(fr)
         s.prepare()
-        val launch = listOf("session", s.code, "0123456789abcdef", "0", "1", "0", "0", "0", "1", "0", "1")
+        // The fork's launch carries the battery limits and its own flags (patchAuto, guestVulkan, shareFiles, scheduler
+        // trials, mediaChip) before Now Playing, the 17th; mediaChip is "1" because root refuses "0" off One UI 9.5.
+        val launch = listOf("session", s.code, "0123456789abcdef", "0", "1", "0", "0", "0", "1", "30", "420", "0", "0", "0", "0", "1")
         val verb = RootScript.Verb.LAUNCH
         assertTrue(RootScript.problems(verb, launch + "2").isNotEmpty())
         assertTrue(RootScript.problems(verb, launch + "1" + "0").isNotEmpty())
