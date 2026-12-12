@@ -248,10 +248,12 @@ class StageScriptTest {
             assertEquals("$min $max: $r", RootScript.EXIT_USAGE, r.exit)
             assertTrue(RootScript.problems(RootScript.Verb.LAUNCH, good.take(9) + listOf(min, max)).isNotEmpty())
         }
-        // The partition-capable build accepts five optional boolean flags.
-        val extended = good + listOf("0", "0", "0", "0", "0")
+        // Patch auto, guest Vulkan, file sharing, scheduler trials, media chip and Now Playing.
+        val extended = good + listOf("0", "0", "0", "0", "1", "0")
         assertEquals(emptyList<String>(), RootScript.problems(RootScript.Verb.LAUNCH, extended))
-        for (index in 11..15) {
+        fr.battery("80", "Discharging", "300")
+        refused(fr.runUncheckedArgs(RootScript.Verb.LAUNCH, good, extended), "test root: every launch check passed")
+        for (index in 11..16) {
             val invalid = extended.toMutableList().apply { this[index] = "2" }
             assertEquals(RootScript.EXIT_USAGE, fr.runUncheckedArgs(RootScript.Verb.LAUNCH, good, invalid).exit)
             assertTrue(RootScript.problems(RootScript.Verb.LAUNCH, invalid).isNotEmpty())
