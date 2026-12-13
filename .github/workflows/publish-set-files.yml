@@ -1,14 +1,20 @@
-# Publishes x9u-in-1105-sultra's four local-only set files as a release whose
-# assets are named by their SHA-256 (the names the OneOS app downloads them
-# under; SetDownloader.url()). The files themselves are the exact bytes kept on
-# the branch set-files/<tag> (built and checked when they were pinned); this
+# Publishes a package set's local-only set files as a release whose assets are
+# named by their SHA-256 (the names the OneOS app downloads them under;
+# SetDownloader.url()). The files themselves are the exact bytes kept on the
+# branch set-files/<tag> (built and checked when they were pinned); this
 # workflow joins any split parts, checks each file against the hash pinned in
-# app-android/packages/x9u-in-1105-sultra.sha256, and only if all four match
-# publishes them. Rebuilding them on the runner instead gave other bytes (run
-# 43720493041: apktool's output differs between machines), so a rebuild could
-# never match the pins. The owner runs this by hand from the Actions tab:
-# pressing "Run workflow" is the publication. There is no push or schedule
-# trigger, so nothing here publishes on its own.
+# app-android/packages/<set>.sha256, and only if all match publishes them.
+# Rebuilding them on the runner instead gave other bytes (run 43720493041:
+# apktool's output differs between machines), so a rebuild could never match
+# the pins.
+# - set x9u-in-1105-sultra (the default): its four files, SystemUI_wave.dex,
+#   ColorPanoramicSystemUI.apk, services_patched.jar and guards.txt, as before.
+# - any other set (lineage-dm1q's first, tag lineage-dm1q-r1): every hash the
+#   set pins whose line in app-android/packages/remote.txt names exactly this
+#   release, gh:DeathThoughts/OneOS-test:<tag>, as its source.
+# The owner runs this by hand from the Actions tab: pressing "Run workflow" is
+# the publication. There is no push or schedule trigger, so nothing here
+# publishes on its own.
 name: Publish set files
 
 on:
@@ -18,6 +24,10 @@ on:
         description: "Release tag to publish the assets under (the app's gh:<tag> source)."
         required: true
         default: "coloros-1105-r7"
+      set:
+        description: "Package set whose pins the files are checked against"
+        required: false
+        default: "x9u-in-1105-sultra"
 
 permissions:
   contents: write
@@ -27,8 +37,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
-      SET_ID: x9u-in-1105-sultra
-      SHAFILE: app-android/packages/x9u-in-1105-sultra.sha256
+      SET_ID: ${{ inputs.set }}
+      SHAFILE: app-android/packages/${{ inputs.set }}.sha256
     steps:
       - name: Validate tag input
         env:
@@ -42,13 +52,30 @@ jobs:
           fi
           echo "Publishing under tag: $TAG"
 
+      - name: Validate set input
+        run: |
+          set -euo pipefail
+          # A package set id (PackageSets.kt), the name of its pin file app-android/packages/<set>.sha256.
+          # [[ =~ ]] matches the whole value, so a second line cannot slip past it.
+          if ! [[ "$SET_ID" =~ ^[a-z0-9][a-z0-9-]{0,39}$ ]]; then
+            echo "::error::set '$SET_ID' is not ^[a-z0-9][a-z0-9-]{0,39}\$" >&2
+            exit 1
+          fi
+          echo "Checking against the pins of: $SET_ID"
+
       - uses: actions/checkout@v5
         with:
           fetch-depth: 1
 
+      - name: Check the set's pin file
+        run: |
+          set -euo pipefail
+          [ -f "$SHAFILE" ] || { echo "::error::$SHAFILE does not exist" >&2; exit 1; }
+
       # The exact files from set-files/<tag>, parts joined, under their plain
       # names for the check below.
       - name: Take the set files from set-files/${{ inputs.tag }}
+        if: ${{ inputs.set == 'x9u-in-1105-sultra' }}
         env:
           TAG: ${{ inputs.tag }}
         run: |
@@ -75,6 +102,7 @@ jobs:
       # then stage each under its own SHA-256 name (the asset name the app fetches).
       # Any mismatch fails the job here, before any release is touched.
       - name: Verify against pinned hashes
+        if: ${{ inputs.set == 'x9u-in-1105-sultra' }}
         run: |
           set -euo pipefail
           mkdir -p assets
@@ -97,6 +125,7 @@ jobs:
           [ "$fail" -eq 0 ] || { echo "::error::one or more files did not match; publishing nothing" >&2; exit 1; }
 
       - name: Publish release
+        if: ${{ inputs.set == 'x9u-in-1105-sultra' }}
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ inputs.tag }}
@@ -114,7 +143,7 @@ jobs:
             --clobber
 
       - name: Job summary
-        if: ${{ always() }}
+        if: ${{ always() && inputs.set == 'x9u-in-1105-sultra' }}
         run: |
           set -euo pipefail
           {
@@ -129,4 +158,98 @@ jobs:
                 printf '| `%s` | — | missing |\n' "$f"
               fi
             done
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      # Any other set: the hashes it pins (first field of a non-comment line of its .sha256) whose remote.txt
+      # line is exactly "<hash> gh:DeathThoughts/OneOS-test:<tag>", each kept on set-files/<tag> as files/<hash>.
+      - name: Take the set's files from set-files/${{ inputs.tag }}
+        if: ${{ inputs.set != 'x9u-in-1105-sultra' }}
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          git fetch --depth=1 origin "refs/heads/set-files/$TAG:refs/remotes/origin/set-files/$TAG"
+          mkdir -p set
+          git --work-tree=set checkout "origin/set-files/$TAG" -- files
+          cd set/files
+          for first in *.part-00; do
+            [ -e "$first" ] || continue
+            base=${first%.part-00}
+            cat "$base".part-* > "$base"
+            rm -f "$base".part-*
+          done
+          cd ../..
+          awk -v src="gh:DeathThoughts/OneOS-test:$TAG" '$1 ~ /^[0-9a-f]{64}$/ && $0 == $1 " " src { print $1 }' \
+            app-android/packages/remote.txt | sort -u > remote.list
+          awk '$0 !~ /^#/ && $1 ~ /^[0-9a-f]{64}$/ { print $1 }' "$SHAFILE" | sort -u > pinned.list
+          comm -12 remote.list pinned.list > publish.list
+          if [ ! -s publish.list ]; then
+            echo "::error::no hash pinned in $SHAFILE has the source gh:DeathThoughts/OneOS-test:$TAG in remote.txt" >&2
+            exit 1
+          fi
+          echo "$(wc -l < publish.list) file(s) of $SET_ID to publish under $TAG"
+
+      # Each file's SHA-256 must be its name; any file missing or different fails the job here, before any
+      # release is touched.
+      - name: Verify the set's files against their pins
+        if: ${{ inputs.set != 'x9u-in-1105-sultra' }}
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          mkdir -p assets
+          fail=0
+          while read -r h; do
+            if [ ! -f "set/files/$h" ] || [ -L "set/files/$h" ]; then
+              echo "::error::set-files/$TAG has no file $h" >&2
+              fail=1; continue
+            fi
+            actual=$(sha256sum "set/files/$h" | cut -d' ' -f1)
+            if [ "$actual" != "$h" ]; then
+              echo "::error::files/$h sha256 mismatch: got $actual" >&2
+              fail=1; continue
+            fi
+            echo "OK  $h"
+            # Asset named by its SHA-256, as SetDownloader downloads it.
+            cp "set/files/$h" "assets/$h"
+          done < publish.list
+          [ "$fail" -eq 0 ] || { echo "::error::one or more files did not match; publishing nothing" >&2; exit 1; }
+
+      - name: Publish the set's release
+        if: ${{ inputs.set != 'x9u-in-1105-sultra' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          notes="Set files of ${SET_ID}, each asset named by its SHA-256, the name the OneOS app downloads it under. Each was checked against app-android/packages/${SET_ID}.sha256 and remote.txt before publishing; not yet tried on a phone."
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" --prerelease --title "$TAG" --notes "$notes"
+          fi
+          mapfile -t files < <(sed 's|^|assets/|' publish.list)
+          gh release upload "$TAG" "${files[@]}" --clobber
+
+      - name: Job summary for the set
+        if: ${{ always() && inputs.set != 'x9u-in-1105-sultra' }}
+        run: |
+          set -euo pipefail
+          # Nothing to list when the input or its pin file did not pass the checks above.
+          [[ "$SET_ID" =~ ^[a-z0-9][a-z0-9-]{0,39}$ ]] && [ -f "$SHAFILE" ] || exit 0
+          {
+            echo "### $SET_ID set files"
+            echo ""
+            if [ -s publish.list ]; then
+              echo "| file | size (bytes) | sha256 |"
+              echo "|---|---|---|"
+              while read -r h; do
+                names=$(awk -v h="$h" '$0 !~ /^#/ && $1 == h { n = $2; sub(/^\*/, "", n); printf "%s%s", (c++ ? ", " : ""), n }' "$SHAFILE")
+                if [ -f "assets/$h" ]; then
+                  printf '| `%s` | %s | `%s` |\n' "$names" "$(stat -c%s "assets/$h")" "$h"
+                else
+                  printf '| `%s` | — | missing |\n' "$names"
+                fi
+              done < publish.list
+            else
+              echo "No file was selected (see the step that takes the set's files)."
+            fi
           } >> "$GITHUB_STEP_SUMMARY"
