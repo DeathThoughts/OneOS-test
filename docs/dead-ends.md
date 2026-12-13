@@ -86,3 +86,20 @@ planning and to add to it whenever a new dead end is found.
   (no kernel log shows the check) and no AOSP property turns the call off. The
   heat of that session was the first index of One UI's library (MediaProvider
   and Google Photos), not this error.
+- Running a custom ROM's own power or fingerprint HAL in the guest (the
+  Galaxy S23 LineageOS 24 build's, docs/lineage-s23.md): they register the
+  AIDL names One UI's HALs already hold in the shared servicemanager
+  (`IPower/default` v7, `IFingerprint/default` v4), so a second instance
+  either fails to register or takes the name from One UI's (inferred). The guest's
+  framework already reaches Samsung's HALs through those names. The
+  precedent is vold before gvld: the guest's vold took "vold" and the return
+  could only reboot (read from the image, not run).
+- Bringing a device build's `precompiled_sepolicy` or `*_contexts`,
+  `ueventd.rc`, firmware or `vendor_dlkm` into the guest: they are
+  kernel-level and shared with One UI. init loads the policy once, at the
+  kernel's boot; One UI already loaded its firmware, and a different GPU zap
+  shader can hang the GPU (same build; not tried).
+- A device build's `vendor`/`odm` `build.prop` and SKU props: they describe a
+  vendor that is not running (One UI's is), so they are not merged; an
+  overlay keyed on such a prop (Lineage's WifiResTarget) is left out instead
+  (same build).

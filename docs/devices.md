@@ -335,6 +335,7 @@ SM-S906, s5e9925
 | HyperOS | ⚠️ started in 10 of 15 (15 reports, OneOS 0.4.84); problems reported: Calls, SMS |
 | OxygenOS 16 | 🔲 not tested yet |
 | OriginOS 7 | ⚠️ started in 1 of 2 (2 reports, OneOS 0.4.89); problems reported: Mobile data, Calls, SMS |
+| LineageOS 24 (Galaxy S23) | 🔲 not tested yet |
 
 **SCG19, au, Snapdragon 8 Gen 2**
 
