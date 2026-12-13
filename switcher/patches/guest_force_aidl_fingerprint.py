@@ -14,6 +14,17 @@ android.hardware.biometrics.fingerprint.IFingerprint/default registered? It is
 on every AIDL HAL; on a HIDL-only phone the lookup returns null and the image's
 own value is used, which is what that image shipped for its own HAL.
 
+Two shapes of getProviders are known, and the patch is the same for both:
+- `private`, `.locals 4`, the flag read into v3 (ColorOS 17, HyperOS);
+- `public final`, `.locals 2`, the flag read into p1 (Galaxy S23 LineageOS 24
+  20261210, R8). Writing p1 there is safe: the image's own code already
+  overwrites p1 with the flag at that point, so the configurations argument is
+  not read after it.
+The method is found by its signature whatever its access flags. The scratch
+register is a new local vN (`.locals N` becomes N+1, which renumbers the
+p-registers); the patch is refused unless the scratch, the result register and
+p1 all stay 4-bit registers after that, as invoke {vN}/{p1} and const/4 need.
+
 Usage: guest_force_aidl_fingerprint.py <smali root dir>
 Prints the smali_* directories (dex files) it changed, one per line.
 """
@@ -21,44 +32,48 @@ import os
 import re
 import sys
 
-METHOD = """.method private getProviders(Landroid/hardware/fingerprint/FingerprintSensorConfigurations;)Ljava/util/List;
-    .locals 4
-"""
-METHOD_NEW = """.method private getProviders(Landroid/hardware/fingerprint/FingerprintSensorConfigurations;)Ljava/util/List;
-    .locals 5
-"""
+SIG = "getProviders(Landroid/hardware/fingerprint/FingerprintSensorConfigurations;)Ljava/util/List;"
+METHODS = re.compile(r"(?ms)^\.method ([^\n]*)\n(.*?)^\.end method\n")
+LOCALS = re.compile(r"\A(?:[ \t]*\n)*(?P<indent>[ \t]*)\.locals (?P<n>\d+)[ \t]*\n")
 
 # The read sits in a different .line block per image (ColorOS 1201, HyperOS
-# 1182); match the instruction, not its line number.
+# 1182); match the instruction, not its line number. The result register is
+# v3 on ColorOS and HyperOS, p1 on the Galaxy S23 LineageOS 24 image (R8).
 INVOKE = re.compile(
     r"(?m)^(?P<indent>[ \t]*)"
     r"invoke-virtual \{p1\}, Landroid/hardware/fingerprint/FingerprintSensorConfigurations;->"
     r"getResetLockoutRequiresHardwareAuthToken\(\)Z[ \t]*\n"
     r"(?:[ \t]*\n)?"
-    r"(?P<move>[ \t]*)move-result v3[ \t]*\n"
+    r"(?P<move>[ \t]*)move-result (?P<reg>[vp]\d+)[ \t]*\n"
 )
 NEW = """{indent}# OneOS: the image's flag names its own HAL's transport (false = HIDL 2.1).
 {indent}# Ask the phone instead: the AIDL instance is there on every AIDL HAL, and
 {indent}# its absence leaves a HIDL image with the value it shipped.
-{indent}const-string v4, "android.hardware.biometrics.fingerprint.IFingerprint/default"
+{indent}const-string {tmp}, "android.hardware.biometrics.fingerprint.IFingerprint/default"
 
-{indent}invoke-static {{v4}}, Landroid/os/ServiceManager;->getService(Ljava/lang/String;)Landroid/os/IBinder;
+{indent}invoke-static {{{tmp}}}, Landroid/os/ServiceManager;->getService(Ljava/lang/String;)Landroid/os/IBinder;
 
-{indent}move-result-object v4
+{indent}move-result-object {tmp}
 
-{indent}if-eqz v4, :oneos_fingerprint_hidl
+{indent}if-eqz {tmp}, :oneos_fingerprint_hidl
 
-{indent}const/4 v3, 0x1
+{indent}const/4 {reg}, 0x1
 
 {indent}goto :oneos_fingerprint_transport
 
 {indent}:oneos_fingerprint_hidl
 {indent}invoke-virtual {{p1}}, Landroid/hardware/fingerprint/FingerprintSensorConfigurations;->getResetLockoutRequiresHardwareAuthToken()Z
 
-{indent}move-result v3
+{indent}move-result {reg}
 
 {indent}:oneos_fingerprint_transport
 """
+
+
+def register_number(reg, locals_count):
+    """The register's number once .locals is locals_count (pK follows the locals)."""
+    n = int(reg[1:])
+    return n if reg[0] == "v" else locals_count + n
 
 
 def find(root, rel_suffix):
@@ -74,14 +89,30 @@ def main(root):
                        "fingerprint", "FingerprintService.smali")
     path = find(root, rel)
     src = open(path).read()
-    if src.count(METHOD) != 1:
-        sys.exit(f"{rel}: getProviders is not there once with .locals 4")
-    hits = list(INVOKE.finditer(src))
+    methods = [m for m in METHODS.finditer(src) if m.group(1).split()[-1:] == [SIG]]
+    if len(methods) != 1:
+        sys.exit(f"{rel}: getProviders is not there once (found {len(methods)})")
+    method = methods[0]
+    body_start, body = method.start(2), method.group(2)
+    loc = LOCALS.match(body)
+    if not loc:
+        sys.exit(f"{rel}: getProviders does not start with .locals")
+    n = int(loc.group("n"))
+    hits = list(INVOKE.finditer(body))
     if len(hits) != 1:
         sys.exit(f"{rel}: the getResetLockoutRequiresHardwareAuthToken read is not there once (found {len(hits)})")
     m = hits[0]
-    src = src[:m.start()] + NEW.format(indent=m.group("indent")) + src[m.end():]
-    src = src.replace(METHOD, METHOD_NEW, 1)
+    reg, tmp = m.group("reg"), f"v{n}"
+    # After the bump to n+1 locals: invoke-static {tmp}, invoke-virtual {p1}
+    # and const/4 reg take 4-bit registers only.
+    for r in (tmp, reg, "p1"):
+        if register_number(r, n + 1) > 15:
+            sys.exit(f"{rel}: getProviders has .locals {n}; {r} would be v{register_number(r, n + 1)}, "
+                     "past the 4-bit registers the patch needs")
+    new = NEW.format(indent=m.group("indent"), tmp=tmp, reg=reg)
+    body = (body[:loc.start("n")] + str(n + 1) + body[loc.end("n"):m.start()]
+            + new + body[m.end():])
+    src = src[:body_start] + body + src[method.end(2):]
     open(path, "w").write(src)
     print("FingerprintService.getProviders: AIDL sensor when the AIDL HAL is registered, "
           "the image's flag otherwise", file=sys.stderr)

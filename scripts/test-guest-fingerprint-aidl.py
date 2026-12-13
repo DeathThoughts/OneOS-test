@@ -73,11 +73,90 @@ class GuestFingerprintTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / REL
             path.parent.mkdir(parents=True)
-            original = self.fixture(locals_count=5)
+            original = self.fixture().replace("    .locals 4\n", "    .registers 6\n")
             path.write_text(original)
             result = self.run_patcher(tmp)
             self.assertNotEqual(0, result.returncode)
-            self.assertIn("getProviders is not there once with .locals 4", result.stderr)
+            self.assertIn("getProviders does not start with .locals", result.stderr)
+            self.assertEqual(original, path.read_text())
+
+    def test_patcher_fails_closed_when_get_providers_is_missing(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / REL
+            path.parent.mkdir(parents=True)
+            original = self.fixture().replace("getProviders(", "getOtherProviders(")
+            path.write_text(original)
+            result = self.run_patcher(tmp)
+            self.assertNotEqual(0, result.returncode)
+            self.assertIn("getProviders is not there once (found 0)", result.stderr)
+            self.assertEqual(original, path.read_text())
+
+    # Galaxy S23 LineageOS 24 20261210 (R8): public final, .locals 2, the flag
+    # read into p1 (trimmed from the image's FingerprintService.smali).
+    R8 = (
+        ".class public Lcom/android/server/biometrics/sensors/fingerprint/FingerprintService;\n"
+        ".method public final getProviders(Landroid/hardware/fingerprint/FingerprintSensorConfigurations;)Ljava/util/List;\n"
+        "    .locals {locals}\n\n"
+        "    .line 1085\n"
+        "    new-instance v0, Ljava/util/ArrayList;\n\n"
+        "    invoke-direct {{v0}}, Ljava/util/ArrayList;-><init>()V\n\n"
+        "    .line 1086\n"
+        "    invoke-virtual {{p0, p1}}, Lcom/android/server/biometrics/sensors/fingerprint/FingerprintService;->filterAvailableHalInstances(Landroid/hardware/fingerprint/FingerprintSensorConfigurations;)Landroid/util/Pair;\n\n"
+        "    move-result-object v1\n\n"
+        "    .line 1089\n"
+        "    invoke-virtual {{p1}}, Landroid/hardware/fingerprint/FingerprintSensorConfigurations;->getResetLockoutRequiresHardwareAuthToken()Z\n\n"
+        "    move-result p1\n\n"
+        "    .line 1088\n"
+        "    invoke-interface {{p0, v1, p1}}, Lcom/android/server/biometrics/sensors/fingerprint/FingerprintService$FingerprintProviderFunction;->getFingerprintProvider(Landroid/util/Pair;Z)Lcom/android/server/biometrics/sensors/fingerprint/aidl/FingerprintProvider;\n\n"
+        "    move-result-object p0\n\n"
+        "    invoke-interface {{v0, p0}}, Ljava/util/List;->add(Ljava/lang/Object;)Z\n\n"
+        "    return-object v0\n"
+        ".end method\n"
+    )
+
+    def test_patcher_accepts_the_r8_shape(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / REL
+            path.parent.mkdir(parents=True)
+            path.write_text(self.R8.format(locals=2))
+            result = self.run_patcher(tmp)
+            self.assertEqual(0, result.returncode, result.stderr)
+            self.assertEqual("smali\n", result.stdout)
+            patched = path.read_text()
+            self.assertIn(".method public final getProviders(", patched)
+            self.assertIn("    .locals 3\n", patched)
+            self.assertNotIn(".locals 2", patched)
+            self.assertIn('const-string v2, "android.hardware.biometrics.fingerprint.IFingerprint/default"', patched)
+            self.assertIn("invoke-static {v2}, Landroid/os/ServiceManager;->getService", patched)
+            self.assertIn("if-eqz v2, :oneos_fingerprint_hidl", patched)
+            self.assertIn("const/4 p1, 0x1", patched)
+            self.assertEqual(1, patched.count("getResetLockoutRequiresHardwareAuthToken"))
+            # The image's own use of the flag follows the patched block.
+            tail = patched.rsplit("    :oneos_fingerprint_transport\n", 1)[1]
+            self.assertIn("invoke-interface {p0, v1, p1}", tail)
+            self.assertIn("    move-result p1\n\n    :oneos_fingerprint_transport\n", patched)
+
+    def test_patcher_fails_closed_on_the_r8_shape_without_the_read(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / REL
+            path.parent.mkdir(parents=True)
+            original = self.R8.format(locals=2).replace("getResetLockoutRequiresHardwareAuthToken", "getOther")
+            path.write_text(original)
+            result = self.run_patcher(tmp)
+            self.assertNotEqual(0, result.returncode)
+            self.assertIn("read is not there once (found 0)", result.stderr)
+            self.assertEqual(original, path.read_text())
+
+    def test_patcher_fails_closed_when_registers_outgrow_four_bits(self):
+        # .locals 14 makes p1 v16 after the bump: const/4 p1 cannot hold it.
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / REL
+            path.parent.mkdir(parents=True)
+            original = self.R8.format(locals=14)
+            path.write_text(original)
+            result = self.run_patcher(tmp)
+            self.assertNotEqual(0, result.returncode)
+            self.assertIn("past the 4-bit registers", result.stderr)
             self.assertEqual(original, path.read_text())
 
     def test_patcher_fails_closed_on_ambiguous_transport_choices(self):
