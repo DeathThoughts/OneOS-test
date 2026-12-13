@@ -23,8 +23,8 @@ RETURN = (ROOT / 'switcher/assets/return_to_oneui.sh').read_text()
 
 START = '    $BB sh -c "\n    : oneos_guest_boost\n'
 END = '\n" </dev/null >/dev/null 2>&1 &\n    echo "Guest boost: on'
-OUTER_START = 'rm -f "$STAGE/boost.active"\nif [ "${ONEOS_GUEST_BOOST:-1}" = 1 ]; then\n'
-OUTER_END = '    echo "Guest boost: off (ONEOS_GUEST_BOOST=0)"\nfi\n'
+OUTER_START = 'rm -f "$STAGE/boost.active"\nif [ "${ONEOS_GUEST_BOOST:-0}" = 1 ]; then\n'
+OUTER_END = '    echo "Guest boost: off (ONEOS_GUEST_BOOST=${ONEOS_GUEST_BOOST:-0}, off by default)"\nfi\n'
 RET_START = 'pkill -9 -f "oneos_guest_boost" 2>/dev/null || true\n'
 RET_END = '    echo "Guest boost: stopped, values put back:${gb:- none saved}"\nfi\n'
 
@@ -423,16 +423,23 @@ class GuestBoostKnobTest(unittest.TestCase):
         out, started, active = self.outer('0')
         self.assertFalse(started)
         self.assertFalse(active)
-        self.assertIn('Guest boost: off (ONEOS_GUEST_BOOST=0)', out)
+        self.assertIn('Guest boost: off (ONEOS_GUEST_BOOST=0, off by default)', out)
 
-    def test_unset_is_on(self):
+    def test_unset_is_off(self):
+        # Off by default since 2026-12-13 (owner, S23 LineageOS 24: the guest has Samsung's power HAL).
         out, started, active = self.outer(None)
+        self.assertFalse(started)
+        self.assertFalse(active)
+        self.assertIn('Guest boost: off (ONEOS_GUEST_BOOST=0, off by default)', out)
+
+    def test_knob_1_is_on(self):
+        out, started, active = self.outer('1')
         self.assertTrue(started)
         self.assertTrue(active)
         self.assertIn('Guest boost: on', out)
 
     def test_knob_validated(self):
-        line = next(l for l in SWITCH.splitlines() if l.startswith('case "${ONEOS_GUEST_BOOST:-1}"'))
+        line = next(l for l in SWITCH.splitlines() if l.startswith('case "${ONEOS_GUEST_BOOST:-0}"'))
         for v, ok in (('0', True), ('1', True), ('2', False), ('yes', False)):
             done = subprocess.run(['sh', '-c', 'refuse() { exit 7; }\n' + line],
                                   env={**os.environ, 'ONEOS_GUEST_BOOST': v}, capture_output=True, text=True)

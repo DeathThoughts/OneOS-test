@@ -331,7 +331,7 @@ case "${ONEOS_HEAT_CAP_CPU:-1}" in 0|1) ;; *) refuse "ONEOS_HEAT_CAP_CPU=$ONEOS_
 # The guest boost (touch and screen-on, below): 0 or 1, unset meaning 1. Only
 # the adb loop sets it: the app's session.env has no such key and
 # oneos_root.sh unsets every other ONEOS_* variable.
-case "${ONEOS_GUEST_BOOST:-1}" in 0|1) ;; *) refuse "ONEOS_GUEST_BOOST=$ONEOS_GUEST_BOOST (0 or 1)" ;; esac
+case "${ONEOS_GUEST_BOOST:-0}" in 0|1) ;; *) refuse "ONEOS_GUEST_BOOST=$ONEOS_GUEST_BOOST (0 or 1)" ;; esac
 # The guest feeding the battery temperature to the speaker amplifier (guest_start.sh): 0 or 1, unset meaning 0.
 case "${ONEOS_GUEST_AMP_TEMP:-0}" in 0|1) ;; *) refuse "ONEOS_GUEST_AMP_TEMP=$ONEOS_GUEST_AMP_TEMP (0 or 1)" ;; esac
 # The ColorOS fingerprint icon scaled by the running mode's width (guest_props.sh): 0 or 1, unset meaning 0.
@@ -2020,10 +2020,12 @@ fi
 # Samsung's in-kernel touch booster (input_booster: each touch raises the CPU clocks for a few hundred ms). One UI
 # turns it on through its own services; a guest has none of them, so a session ran without it (enable_event 0):
 # ColorOS on the A36, 0.5.20, frames at 14-18 ms median at 120 Hz, 8 ms with it on (owner: "slightly better").
-# On for the session; return_to_oneui.sh puts One UI's value back. ONEOS_TOUCH_BOOST=0 leaves it.
+# Off by default since the guest reaches Samsung's power HAL (owner, S23 LineageOS 24, 2026-12-13: "tirar esses
+# boosts, deixar a imagem padrão, so conectar os hals"); the HAL boosts touches itself. ONEOS_TOUCH_BOOST=1: on for
+# the session; return_to_oneui.sh puts One UI's value back.
 IB=/sys/class/input_booster/enable_event
 rm -f "$STAGE/host_input_booster"
-if [ "${ONEOS_TOUCH_BOOST:-1}" = 1 ] && [ -w "$IB" ]; then
+if [ "${ONEOS_TOUCH_BOOST:-0}" = 1 ] && [ -w "$IB" ]; then
     v=$(cat "$IB" 2>/dev/null)
     case "$v" in
         0) echo "$v" > "$STAGE/host_input_booster"; echo 1 > "$IB" 2>/dev/null
@@ -6713,8 +6715,9 @@ fi
 # Tensor and never calls it (no ANDR-PERF line in a Pixel 18 session). This helper does the marking itself:
 # every 3 s it reads the top-app group and marks the main and RenderThread threads of each app it has not seen
 # (pid and start time), and the window animation threads of SystemUI and system_server. Live on the A36, Pixel 18:
-# "definitely slightly better". Qualcomm WALT kernels only; ColorOS marks its own. ONEOS_GUEST_UX_BOOST=0 leaves it.
-if [ $GUEST_OPLUS = 0 ] && [ "${ONEOS_GUEST_UX_BOOST:-1}" = 1 ] && [ -w /proc/sys/walt/sched_low_latency ] &&
+# "definitely slightly better". Qualcomm WALT kernels only; ColorOS marks its own. Off by default since 2026-12-13
+# (owner, S23 LineageOS 24: the image as it is, with the phone's HALs); ONEOS_GUEST_UX_BOOST=1 turns it on.
+if [ $GUEST_OPLUS = 0 ] && [ "${ONEOS_GUEST_UX_BOOST:-0}" = 1 ] && [ -w /proc/sys/walt/sched_low_latency ] &&
    [ -w /proc/sys/walt/sched_per_task_boost ] && [ -d /dev/cpuset/top-app ]; then
     cat > "$STAGE/oneos_uxboost.sh" <<'UXBOOSTEOF'
 #!/system/bin/sh
@@ -7178,8 +7181,10 @@ fi
 # chosen, then counts every 5 minutes, never a line per touch. Out of the app
 # cgroup, like the heat cap. ONEOS_GUEST_BOOST=0 (the adb loop only: the app's
 # session.env has no such key): not started.
+# Off by default since 2026-12-13 (owner, S23 LineageOS 24: "tirar esses boosts"; the guest has Samsung's power HAL
+# and its own touch and launch hints now). ONEOS_GUEST_BOOST=1 starts it.
 rm -f "$STAGE/boost.active"
-if [ "${ONEOS_GUEST_BOOST:-1}" = 1 ]; then
+if [ "${ONEOS_GUEST_BOOST:-0}" = 1 ]; then
     : > "$STAGE/boost.active"
     $BB sh -c "
     : oneos_guest_boost
@@ -7416,7 +7421,7 @@ if [ "${ONEOS_GUEST_BOOST:-1}" = 1 ]; then
 " </dev/null >/dev/null 2>&1 &
     echo "Guest boost: on (touch and screen-on, none at heat cap level 3; $STAGE/boost.log)"
 else
-    echo "Guest boost: off (ONEOS_GUEST_BOOST=0)"
+    echo "Guest boost: off (ONEOS_GUEST_BOOST=${ONEOS_GUEST_BOOST:-0}, off by default)"
 fi
 
 # Local HBM keeper (0.5.18): the guest lights the fingerprint spot only while a finger is on the sensor
