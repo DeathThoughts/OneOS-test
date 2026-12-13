@@ -848,12 +848,16 @@ add)
     # LineageOS (0.5.06): About phone shows OneOS's build, not the OnePlus 15
     # nightly it came from (owner: "20261114-OneOS"). Only the version strings;
     # the build fingerprint and device stay the image's.
+    # The Galaxy S23 build (lineage24-dm1q) shows its own nightly's date: it showed the OnePlus 15's 20261114
+    # (owner's S23, 2026-12-13).
     if grep -q '^ro\.lineage\.version=' "$NEW"; then
-        for kv in ro.lineage.version=24.0-20261114-OneOS ro.lineage.display.version=24-20261114-OneOS ro.lineage.releasetype=OneOS; do
+        LV_DATE=20261114
+        grep -q '^  "image": "lineage24-dm1q",$' "$STAGE/.oneos_stage" 2>/dev/null && LV_DATE=20261210
+        for kv in ro.lineage.version=24.0-$LV_DATE-OneOS ro.lineage.display.version=24-$LV_DATE-OneOS ro.lineage.releasetype=OneOS; do
             sed -i "/^${kv%%=*}=/d" "$NEW"
             echo "$kv" >> "$NEW"
         done
-        echo "guest_props: LineageOS version shown as 24.0-20261114-OneOS"
+        echo "guest_props: LineageOS version shown as 24.0-$LV_DATE-OneOS"
     fi
     # The S23 family (SM8550, HIDL audio HAL), any system (0.5.00):
     # guest_prepare.sh gave the guest the vendor's Bluetooth audio module, as
