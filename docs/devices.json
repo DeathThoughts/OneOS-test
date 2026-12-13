@@ -912,6 +912,12 @@
           "tested": false
         },
         {
+          "image": "lineage24-dm1q",
+          "label": "LineageOS 24, Galaxy S23 build",
+          "set": "lineage-dm1q",
+          "tested": false
+        },
+        {
           "image": "lineage24-infiniti",
           "label": "LineageOS 24, OnePlus 15 build",
           "set": "lineage",

@@ -43,6 +43,11 @@ class ApkSeriesTest {
         })
     }
 
+    @Test
+    fun lineageS23BuildShipsInTheS25SeriesOnly() {
+        assertEquals(listOf(ApkSeries.S25), ApkSeries.entries.filter { PackageSets.ID_LINEAGE_DM1Q in it.setIds() })
+    }
+
     /** app-android/packages/series.txt (what app/build.gradle.kts packs) lists exactly [ApkSeries.setIds]. */
     @Test
     fun theListBuildsUseIsTheModels() {

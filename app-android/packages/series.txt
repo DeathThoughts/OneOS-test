@@ -1,4 +1,4 @@
 # Generated from ApkSeries.setIds(); keep the fork-only sets.
 fold evox hyper-f8u hyper-hk infinityx lineage n6-f8u n6-global-f8 nothing-f8u oneui95 oneui95-f8 originos oxygen16 pixel-f8 pixel-f8u
 s26 evox hyper-f8u hyper-hk hyper-madrid hyper-popsicle infinityx lineage n6-f8u nothing-a nothing-f8u oneui95 originos pixel-f8 pixel-sultra pixel18 pixel9-sultra pixelos twinity-s23 x9u-in-1105-sultra
-s25 android18 evox hyper-f8u hyper-hk hyper-madrid hyper-popsicle infinityx lineage nothing-a nothing-f8u oneui95 originos oxygen16 oxygen17pad pixel18 pixel9-sultra pixelos pyb110-s23 twinity-s23 x9u-in-1105-sultra
+s25 android18 evox hyper-f8u hyper-hk hyper-madrid hyper-popsicle infinityx lineage lineage-dm1q nothing-a nothing-f8u oneui95 originos oxygen16 oxygen17pad pixel18 pixel9-sultra pixelos pyb110-s23 twinity-s23 x9u-in-1105-sultra

@@ -182,6 +182,7 @@ object PackageSets {
     const val ID_OXYGEN16 = "oxygen16"
     const val ID_ORIGINOS = "originos"
     const val ID_LINEAGE = "lineage"
+    const val ID_LINEAGE_DM1Q = "lineage-dm1q"
     const val ID_ONEUI95 = "oneui95"
     const val ID_ONEUI95_F8 = "oneui95-f8"
     const val ID_ONEUI95_A16 = "oneui95-a16"
@@ -1018,6 +1019,25 @@ object PackageSets {
     )
 
     /**
+     * LineageOS 24, Galaxy S23 build ([Images.LINEAGE24_DM1Q]), on the base Galaxy S23 only: [LINEAGE]'s files and roles
+     * but ims-ext-common_patched.jar, built for the S23's own image. scripts/make-overlays.sh with ONEOS_GUEST_FP_CHAIN=1 and
+     * ONEOS_GUEST_OWN_BIOMETRICS=1 (the guest's own fingerprints and faces, CLAUDE.md 2026-12-13) on that image (its pinned
+     * build in make-overlays.sh: "LineageOS 24.0 CP2A.260605.016 (dm1q)", the guest vold as gvld), then the telephony
+     * signal gate and the One UI 9.5 camera files as lineage r11-r19 got them; OneOSGuest.apk, samcam_a.tar and
+     * samcam_bar.tar are lineage r22's. Its Google apps come from One UI as for [LINEAGE] (guest_google.sh FULL, keyed on
+     * this set's id too). Neither tethering nor the cellbroadcast module, as in [LINEAGE]. Built on a host only;
+     * untested on a phone (docs/lineage-s23.md).
+     */
+    val LINEAGE_DM1Q = LINEAGE.copy(
+        id = ID_LINEAGE_DM1Q,
+        imageId = Images.ID_LINEAGE24_DM1Q,
+        sourceDir = "out/overlays_lineage_dm1q_r1",
+        // The S23 build has no ims-ext-common.jar, so there is no ims-ext-common_patched.jar to bind.
+        files = LINEAGE.files.filterNot { it.name == "ims-ext-common_patched.jar" },
+        approxBytes = 591_125_079L, // r1: the 41 files of out/overlays_lineage_dm1q_r1
+    )
+
+    /**
      * ColorOS 17 China, the OnePlus 13T "TWNTY4.0c" build (0.5.19 trial), on the
      * base Galaxy S23 only. The CI-published Twinity4c overlays: the common
      * ColorOS guards and payloads, the OPPO IMS framework patch, the camera
@@ -1478,7 +1498,7 @@ object PackageSets {
         approxBytes = 1_129_854_998L + 8_183_808L + 1_572L + 344L, // r7: OneOSSehTouch refresh (services_patched.jar); r6: SettingsGoogle_patched.apk with its classes3.dex appended (+8,183,808 B); r2: services_patched.jar with oneui_mmac_empty_signer.py (S22U: MMAC policy); r3: guards.txt comment no longer read as a guard line; r4: service-telecom_patched.jar; r5: tzdata_payload.img
     )
 
-    val ALL: List<PackageSet> = listOf(N6_GLOBAL_F8, N6_F8U, X9U_IN_1105_SULTRA, PIXEL_F8U, PIXEL_SULTRA, PIXEL_F8, PIXEL9_SULTRA, INFINITYX, HYPER_F8U, HYPER_HK, HYPER_POPSICLE, HYPER_MADRID, NOTHING_F8U, NOTHING_A, OXYGEN16, OXYGEN17_PAD, ORIGINOS, LINEAGE, TWINTY_S23, PYB110_S23, ONEUI95, ONEUI95_F8, ONEUI95_A16, X9U_IN_1105_A16, NOTHING_A_A16, PIXELOS, EVOX, ANDROID18, PIXEL18, EVOX_A16, PIXEL18_A16, LINEAGE_A16, PIXELOS_A16, INFINITYX_A16)
+    val ALL: List<PackageSet> = listOf(N6_GLOBAL_F8, N6_F8U, X9U_IN_1105_SULTRA, PIXEL_F8U, PIXEL_SULTRA, PIXEL_F8, PIXEL9_SULTRA, INFINITYX, HYPER_F8U, HYPER_HK, HYPER_POPSICLE, HYPER_MADRID, NOTHING_F8U, NOTHING_A, OXYGEN16, OXYGEN17_PAD, ORIGINOS, LINEAGE, LINEAGE_DM1Q, TWINTY_S23, PYB110_S23, ONEUI95, ONEUI95_F8, ONEUI95_A16, X9U_IN_1105_A16, NOTHING_A_A16, PIXELOS, EVOX, ANDROID18, PIXEL18, EVOX_A16, PIXEL18_A16, LINEAGE_A16, PIXELOS_A16, INFINITYX_A16)
 
     fun byId(id: String, sets: List<PackageSet> = ALL): PackageSet? = sets.firstOrNull { it.id == id }
 }

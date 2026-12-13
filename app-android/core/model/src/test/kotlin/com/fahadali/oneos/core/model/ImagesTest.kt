@@ -138,6 +138,51 @@ class ImagesTest {
         assertNull(twinity.testedOn)
     }
 
+    /** LineageOS 24 built for the Galaxy S23 itself (dm1q), a GitHub pre-release, offered on the base S23 only. */
+    @Test
+    fun lineageS23BuildIsTheBaseGalaxyS23s() {
+        val image = Images.LINEAGE24_DM1Q
+        assertEquals("lineage24-dm1q", image.id)
+        // switcher/assets/boot_status.sh names the boot splash "LineageOS 24" from ids that start with "lineage".
+        assertTrue(Images.ID_LINEAGE24_DM1Q.startsWith("lineage"))
+        assertEquals(SystemFamily.LINEAGE, image.family)
+        assertEquals("LineageOS 24, Galaxy S23 build", image.label)
+        assertEquals("Galaxy S23", image.shortName)
+        assertEquals("LineageOS 24", image.name)
+        assertEquals("Galaxy S23 build", image.variant)
+        assertEquals("LineageOS 24 · Galaxy S23 build (Android 17)", image.displayName)
+        assertEquals("LineageOS 24 (Android 17) built for the Galaxy S23 itself. Experimental, untested. Google apps come from One UI.", image.blurb)
+        assertEquals("https://github.com/DeathThoughts/OneOS-test/releases/tag/lineage24-dm1q-nightly-20261210", image.downloadUrl)
+        assertEquals("https://github.com/DeathThoughts/OneOS-test/releases/download/lineage24-dm1q-nightly-20261210/OneOS_LineageOS24_S23.img.gz", image.mirrorUrl)
+        assertEquals(37, image.sdk)
+        assertEquals("CP2A.260605.016", image.buildId)
+        assertEquals("OneOS_LineageOS24_S23.img.gz", image.gzName)
+        assertEquals(1_019_704_936L, image.gzBytes)
+        assertEquals("3715118bd66bef021b5f1db505bd541a4457dd978640e1adcdce09d9621f28bf", image.gzSha256)
+        assertEquals(2_247_540_736L, image.rawBytes)
+        assertEquals("7833f28f493d455e8694e0f8028bf4d400e9cc04345165cb0112d7a9db27da45", image.rawSha256)
+        assertNull(image.zipEntryName)
+        assertNull(image.testedOn)
+        assertEquals(emptyList<String>(), image.cpuRequired)
+        assertEquals(emptyList<String>(), image.cpuUsedByApps)
+        // Google apps as for the OnePlus 15 build: One UI's, through guest_google.sh; a launch may hide them.
+        assertEquals(Images.LINEAGE24.googleServices, image.googleServices)
+        assertEquals(Images.LINEAGE24.presentsGms, image.presentsGms)
+        assertEquals(Images.LINEAGE24.gmsHideable, image.gmsHideable)
+        assertTrue(image.gmsHideable)
+        // Its overlays are the base S23's: no other phone offers it.
+        assertEquals(listOf(Profiles.S_8550), Profiles.BUILT_IN.filter { it.choice(image.id) != null })
+        assertEquals(listOf(Profiles.ID_S_8550), Profiles.RELEASE.filter { it.choice(image.id) != null }.map { it.id })
+        val archive = ImageFileCheck(image.gzName, image.gzBytes, image.gzSha256, image.gzBytes)
+        assertEquals(ImageState.VERIFIED, ImageIdentifier.identify(archive, Profiles.S_8550).state)
+        for (p in listOf(Profiles.S_PLUS_8550, Profiles.S_ULTRA_8550, Profiles.S_8550_JP, Profiles.S_ULTRA_8550_JP)) {
+            assertEquals(p.id, ImageState.WRONG_FOR_PHONE, ImageIdentifier.identify(archive, p).state)
+        }
+        assertEquals(ImageState.UNCOMPRESSED, ImageIdentifier.identify(ImageFileCheck("system.raw", image.rawBytes), Profiles.S_8550).state)
+        // On the S23 both LineageOS builds are offered, told apart by the variant.
+        assertEquals("LineageOS 24 · Galaxy S23 build", Images.systemName(image, Profiles.S_8550))
+    }
+
     @Test
     fun builtInTable() {
 
@@ -173,7 +218,7 @@ class ImagesTest {
         // (Nothing's are product/priv-app GmsCore, Phonesky, GooglePartnerSetup, GoogleRestore, ConfigUpdater
         // and system_ext/priv-app GoogleServicesFramework: six folders guest_prepare.sh's patterns cover).
         assertEquals(
-            listOf(n6, xin, pixel, Images.PIXEL_KODIAK, Images.PIXEL_KOMODO, Images.INFINITYX, Images.HYPEROS_HONGKONG, Images.HYPEROS_POPSICLE, Images.HYPEROS_MADRID, Images.NOTHING_METROID, Images.NOTHING_ASTEROIDS, Images.OXYGEN16, Images.OXYGEN17_PAD, Images.ORIGINOS7, Images.LINEAGE24, Images.ONEUI95, Images.PIXELOS_ONYX, Images.EVOX_GARNET, Images.ANDROID18_GSI, Images.PIXEL18_PANTHER),
+            listOf(n6, xin, pixel, Images.PIXEL_KODIAK, Images.PIXEL_KOMODO, Images.INFINITYX, Images.HYPEROS_HONGKONG, Images.HYPEROS_POPSICLE, Images.HYPEROS_MADRID, Images.NOTHING_METROID, Images.NOTHING_ASTEROIDS, Images.OXYGEN16, Images.OXYGEN17_PAD, Images.ORIGINOS7, Images.LINEAGE24, Images.LINEAGE24_DM1Q, Images.ONEUI95, Images.PIXELOS_ONYX, Images.EVOX_GARNET, Images.ANDROID18_GSI, Images.PIXEL18_PANTHER),
             Images.ALL.filter { it.googleServices },
         )
         // 0.5.06: LineageOS 24 has none of its own: its Google apps are One UI's, laid over the guest at session time
@@ -211,11 +256,11 @@ class ImagesTest {
         assertEquals(SystemFamily.ONEUI, oneui.family)
         // 0.4.73: OriginOS 7 presents the Play services of its own gmssystem payload, as the Pixel images.
         assertEquals(listOf(pixel, Images.PIXEL_KODIAK, Images.PIXEL_KOMODO, Images.INFINITYX, Images.HYPEROS_HONGKONG, Images.HYPEROS_POPSICLE, Images.HYPEROS_MADRID, Images.NOTHING_ASTEROIDS, Images.ORIGINOS7, Images.ONEUI95, Images.PIXELOS_ONYX, Images.EVOX_GARNET, Images.PIXEL18_PANTHER), Images.ALL.filter { it.presentsGms })
-        assertEquals(listOf(n6, xin, Images.NOTHING_METROID, Images.OXYGEN16, Images.OXYGEN17_PAD, Images.LINEAGE24, Images.ANDROID18_GSI), Images.ALL.filter { it.gmsHideable })
+        assertEquals(listOf(n6, xin, Images.NOTHING_METROID, Images.OXYGEN16, Images.OXYGEN17_PAD, Images.LINEAGE24, Images.LINEAGE24_DM1Q, Images.ANDROID18_GSI), Images.ALL.filter { it.gmsHideable })
         assertTrue(pixel.copy(presentsGms = false).gmsHideable)
         assertEquals(
             listOf(n6, xin, Images.COLOROS17_TWINTY4C, Images.COLOROS17_PYB110, pixel, Images.PIXEL_KODIAK, Images.PIXEL_KOMODO, Images.INFINITYX, Images.HYPEROS_LHASA, Images.HYPEROS_HONGKONG, Images.HYPEROS_POPSICLE, Images.HYPEROS_MADRID, Images.NOTHING_METROID, Images.NOTHING_ASTEROIDS, Images.OXYGEN16,
-                Images.OXYGEN17_PAD, Images.ORIGINOS7, Images.LINEAGE24, Images.ONEUI95, Images.PIXELOS_ONYX, Images.EVOX_GARNET, Images.ANDROID18_GSI, Images.PIXEL18_PANTHER),
+                Images.OXYGEN17_PAD, Images.ORIGINOS7, Images.LINEAGE24, Images.LINEAGE24_DM1Q, Images.ONEUI95, Images.PIXELOS_ONYX, Images.EVOX_GARNET, Images.ANDROID18_GSI, Images.PIXEL18_PANTHER),
             Images.ALL,
         )
         // 0.4.67: OxygenOS 16 is the one SDK 36 image, of its own family; nothing past ARMv8.2 in its core binaries.
@@ -297,7 +342,7 @@ class ImagesTest {
             listOf(
                 SystemFamily.COLOROS, SystemFamily.COLOROS, SystemFamily.COLOROS, SystemFamily.COLOROS,
                 SystemFamily.PIXEL, SystemFamily.PIXEL, SystemFamily.PIXEL,
-                SystemFamily.INFINITYX, SystemFamily.HYPEROS, SystemFamily.HYPEROS, SystemFamily.HYPEROS, SystemFamily.HYPEROS, SystemFamily.NOTHING, SystemFamily.NOTHING, SystemFamily.OXYGENOS, SystemFamily.OXYGENOS, SystemFamily.ORIGINOS, SystemFamily.LINEAGE, SystemFamily.ONEUI, SystemFamily.PIXELOS, // 0.5.35: PixelOS its own family
+                SystemFamily.INFINITYX, SystemFamily.HYPEROS, SystemFamily.HYPEROS, SystemFamily.HYPEROS, SystemFamily.HYPEROS, SystemFamily.NOTHING, SystemFamily.NOTHING, SystemFamily.OXYGENOS, SystemFamily.OXYGENOS, SystemFamily.ORIGINOS, SystemFamily.LINEAGE, SystemFamily.LINEAGE, SystemFamily.ONEUI, SystemFamily.PIXELOS, // 0.5.35: PixelOS its own family
                 SystemFamily.PIXEL, // 0.5.56: Evolution X in the Pixel family for the A36 test
                 SystemFamily.PIXEL, // Android 18 Developer Preview (Google's GSI) in the Pixel family for its data
                 SystemFamily.PIXEL, // Android 18 Developer Preview, Pixel 7 build
@@ -439,7 +484,8 @@ class ImagesTest {
             Profiles.FOLD8 to listOf(n6, pixel, ifx, lineage, hyper, hyperHk, nothing, origin, Images.EVOX_GARNET, Images.ONEUI95),
             Profiles.S_8850 to listOf(xin, Images.PIXEL_KODIAK, ifx, lineage, hyper, hyperHk, nothing, origin, Images.PIXELOS_ONYX, Images.EVOX_GARNET, Images.PIXEL18_PANTHER, Images.ONEUI95),
             Profiles.S_ULTRA_8650 to listOf(xin, Images.PIXEL_KOMODO, ifx, lineage, hyper, hyperHk, nothing, origin, Images.PIXELOS_ONYX, Images.EVOX_GARNET, Images.PIXEL18_PANTHER, Images.ONEUI95), // 0.4.82
-            Profiles.S_8550 to listOf(xin, Images.PIXEL_KOMODO, ifx, lineage, hyper, hyperHk, Images.OXYGEN16, nothing, origin, Images.HYPEROS_POPSICLE, Images.HYPEROS_MADRID, Images.COLOROS17_TWINTY4C, Images.COLOROS17_PYB110, Images.PIXELOS_ONYX, Images.EVOX_GARNET, Images.PIXEL18_PANTHER, Images.ONEUI95), // 0.4.82; 0.4.91 OxygenOS 16; 0.5.19 Nothing OS
+            // The S23's own LineageOS build right before the OnePlus 15 build, on the base S23 only.
+            Profiles.S_8550 to listOf(xin, Images.PIXEL_KOMODO, ifx, Images.LINEAGE24_DM1Q, lineage, hyper, hyperHk, Images.OXYGEN16, nothing, origin, Images.HYPEROS_POPSICLE, Images.HYPEROS_MADRID, Images.COLOROS17_TWINTY4C, Images.COLOROS17_PYB110, Images.PIXELOS_ONYX, Images.EVOX_GARNET, Images.PIXEL18_PANTHER, Images.ONEUI95), // 0.4.82; 0.4.91 OxygenOS 16; 0.5.19 Nothing OS
             Profiles.S_9945 to listOf(xin, Images.PIXEL_KOMODO, ifx, lineage, hyper, hyperHk, nothing, origin, Images.PIXELOS_ONYX, Images.EVOX_GARNET, Images.PIXEL18_PANTHER, Images.ONEUI95), // 0.4.83
             Profiles.S_PLUS_9945 to listOf(xin, Images.PIXEL_KOMODO, ifx, lineage, hyper, hyperHk, nothing, origin, Images.PIXELOS_ONYX, Images.EVOX_GARNET, Images.PIXEL18_PANTHER, Images.ONEUI95), // 0.4.83
             Profiles.S_FE_9945 to listOf(xin, Images.PIXEL_KOMODO, ifx, lineage, hyper, hyperHk, Images.PIXELOS_ONYX, Images.EVOX_GARNET, Images.PIXEL18_PANTHER, Images.ONEUI95),

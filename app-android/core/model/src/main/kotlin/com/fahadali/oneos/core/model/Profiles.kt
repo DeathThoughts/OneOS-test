@@ -594,8 +594,15 @@ object Profiles {
         codename = "dm1q",
         socModel = "SM8550",
         form = FormFactor.BAR,
-        choices = S23_CHOICES.map { choice ->
-            if (choice.imageId in setOf(Images.ID_FIND_X9U_IN_1105, Images.ID_HYPEROS_HONGKONG)) choice.copy(tested = true) else choice
+        choices = S23_CHOICES.flatMap { choice ->
+            when {
+                choice.imageId in setOf(Images.ID_FIND_X9U_IN_1105, Images.ID_HYPEROS_HONGKONG) -> listOf(choice.copy(tested = true))
+                // LineageOS 24's Galaxy S23 build (untested) right before the OnePlus 15 build: the systems page shows the
+                // first of a family's images on its card, so the LineageOS card offers the S23's own build first and keeps
+                // the OnePlus 15 build as its second version. Only here: its overlays are the base S23's.
+                choice.imageId == Images.ID_LINEAGE -> listOf(ImageChoice(Images.ID_LINEAGE24_DM1Q, PackageSets.ID_LINEAGE_DM1Q, tested = false), choice)
+                else -> listOf(choice)
+            }
         } + ImageChoice(Images.ID_HYPEROS_POPSICLE, PackageSets.ID_HYPER_POPSICLE, tested = false) +
             ImageChoice(Images.ID_HYPEROS_MADRID, PackageSets.ID_HYPER_MADRID, tested = false) +
             ImageChoice(Images.ID_COLOROS17_TWINTY4C, PackageSets.ID_TWINTY_S23, tested = false) +

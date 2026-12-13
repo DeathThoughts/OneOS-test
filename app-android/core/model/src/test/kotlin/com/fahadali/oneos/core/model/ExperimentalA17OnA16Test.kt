@@ -289,6 +289,17 @@ class ExperimentalA17OnA16Test {
         assertEquals(Level.OK, oneUi95.find(SwitchGates.ID_INSTALLD)!!.level)
     }
 
+    /** An S23 still on One UI 8 with LineageOS 24's Galaxy S23 build staged: refused at the Android gate, in every build. */
+    @Test
+    fun lineageS23BuildIsRefusedOnOneUi8() {
+        val s23 = bar("SM-S911B", "dm1q", SocProps(manufacturer = "QTI", model = "SM8550"), oneUi = "80500")
+        val stage = staged(Profiles.S_8550, Images.ID_LINEAGE24_DM1Q, PackageSets.ID_LINEAGE_DM1Q)
+        for ((on, profiles) in listOf(false to Profiles.STABLE, true to tester, true to Profiles.RELEASE)) {
+            val android = switch(s23, a85, stage, on, profiles).find(SwitchGates.ID_ANDROID)!!
+            assertEquals("a17OnA16=$on", Level.BLOCK, android.level)
+        }
+    }
+
     @Test
     fun deviceReport() {
         val normal = CompatEvaluator.evaluate(a56)

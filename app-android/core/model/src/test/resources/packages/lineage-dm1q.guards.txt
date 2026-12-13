@@ -1,0 +1,23 @@
+# framework overlays built by scripts/make-overlays.sh with the storage, installd, power, sysrq, weaver, biometric, gatekeeper, pdb, apexd, appid15000, nousers, nativeservices, wipesecrets, ksuappid and mediahold guards, and the secims carve-out (com.sec.imsservice kept in android.uid.system from /system_ext/priv-app/OneOSSecIms only)
+# biometric-remove guard: services_patched.jar never removes One UI's fingerprint or face templates (patches/guest_no_biometric_remove.py)
+# ONEOS_GUEST_FP_CHAIN: services_patched.jar + patches/guest_no_biometric_remove.py, patches/guest_udfps_location.py, patches/guest_seh_touch.py, patches/guest_seh_arm.py, patches/guest_fp_own.py (helper OneOSGuestFp), patches/guest_face_own.py, patches/guest_fp_own_cleanup.py, patches/guest_prox_hover.py
+# ONEOS_GUEST_OWN_BIOMETRICS: the guest enrolls its own fingerprints and faces under secure user 90; no biowrites or fingerprint-readonly guard
+# installd and IOemNetd codes read on the phone at runtime (OneOSInstalldCodes, OneOSOemNetdCodes): One UI 9.0 and 9.5 phones
+# charger power from Samsung's charging_type in BatteryService (OneOSChargePower)
+# guest vold name: gvld (vold_patched, service.incremental_patched.so and services_patched.jar)
+# framework_patched.jar: the image's framework.jar with One UI's camera transaction codes (patches/pixel_camera_abi.py)
+# telephony-common_patched.jar: the SMS service centre as an international number (patches/guest_smsc_international.py); SEND_SMS error 66 (sent, no result payload) counted as sent (patches/guest_sms_invalid_response.py)
+# libcamera_client_patched.so, libcameracompatbilityinfo_patched.so: the native camera client with One UI's codes (patches/pixel_camera_native.py)
+# lineage-dm1q r1 (0.5.71): scripts/make-overlays.sh with ONEOS_GUEST_FP_CHAIN=1 on LineageOS 24's own Galaxy S23 nightly (dm1q 2026-12-10, system.raw 7833f28f), the guest vold as gvld
+# lineage-dm1q r1: built with ONEOS_GUEST_OWN_BIOMETRICS=1 at 78cf28f (patches/guest_force_aidl_fingerprint.py and patches/guest_pdb_frp_inactive.py with their R8 shapes)
+# lineage-dm1q r1: the telephony jar with patches/guest_signal_gate.py, as lineage r19
+# lineage-dm1q r1: One UI 9.5 camera files from host_camera_oneui95.txt (ONEOS_CAMERA_KEEP_COMPAT=1), then patches/cci_oneui95.py, as lineage r11-r16 (patches/cci_oneui95_read_fix.py not run: cci_oneui95.py carries its fix since 0.5.55 and it changes nothing here)
+# lineage-dm1q r1: OneOSGuest.apk, samcam_a.tar, samcam_bar.tar, oneos-telephony.jar, OneOSPixelDoze.apk and the four RROs (OneOSPixelStatusBar, OneOSFoldCutout, OneOSTabletQs, OneOSPhoneInjection: same contents as built here) are lineage r22's; no ims-ext-common_patched.jar (the image has no ims-ext-common.jar)
+33b4c2dba422fc9d3ebc490833deb44bfb0395d0dc19aaab3e92d3352eac39dd  services_patched.jar
+d06e165a5da98b817a77d34bdca18d4df82e7930fac3500fb9aa82ea74b82440  vold_patched
+51e5663121dab247636a58c8c001a8dde136934b0ec817d0112c1128f71e93a8  service.incremental_patched.so
+5f54c2ca3d01ef2daba6de689f9ab7cb4981f1a8b3e6cc5353e5ba92f2e735fa  telephony-common_patched.jar
+d19957f11a4836e7945cf1ca4534a9beb6fbad433defd282f8d96032aa1d6414  libcamera_client_patched.so
+15ac2467a048cc1747c78739b5c5169bed75e40fac13dbdca2c4ab432b1071d3  framework_patched.jar
+613061eaf3b18ad7b0220a256d736d0608f9fb061b6461aedc42d20d7547ded1  framework_patched_oneui95.jar
+b4fcb9fd99d171a156828909f585682bc58da08f05c2cbe517899fcae003b831  libcamera_client_patched_oneui95.so

@@ -1313,7 +1313,7 @@ class StageScriptTest {
         fr.writeProps()
         // Match the explicit S26 FE compatibility policy in ProfilesTest, and
         // exercise both acceptance of eligible images and refusal of excluded ones.
-        val excluded = setOf(Images.ID_COLOROS17_PYB110, Images.ID_OXYGEN17_PAD, Images.ID_ANDROID18_GSI)
+        val excluded = setOf(Images.ID_COLOROS17_PYB110, Images.ID_LINEAGE24_DM1Q, Images.ID_OXYGEN17_PAD, Images.ID_ANDROID18_GSI)
         for (image in Images.ALL.filter { it.sdk == 37 }) {
             if (image.id in excluded) {
                 assertNull(profile.choice(image.id))
@@ -1889,6 +1889,44 @@ class StageScriptTest {
         assertEquals((RootScript.SCRIPTS + set.names).toSet(), ShaList.parse(File(fr.stage, "files.sha256").readText()).entries.keys)
         refused(s.launch(hideGms = "1"), "has no Google services a session may hide")
         refused(s.launch(), "test root: every launch check passed")
+    }
+
+    /** LineageOS 24's Galaxy S23 build (dm1q): root's tables as the model's, staged on the base S23 only, refused on One UI 8. */
+    @Test
+    fun lineageS23BuildStagesOnlyOnTheBaseGalaxyS23() = eachShell { fr ->
+        val profile = Profiles.S_8550
+        val image = Images.LINEAGE24_DM1Q
+        val set = PackageSets.LINEAGE_DM1Q
+        val script = Shipped.rootScriptText
+        assertTrue(script.contains("\n        \"s-8550 lineage24-dm1q\") echo lineage-dm1q ;;\n"))
+        assertEquals(1, Regex("\"[a-z0-9-]+ lineage24-dm1q\"\\)").findAll(script).count())
+        assertTrue(script.contains("\n        lineage-dm1q) echo lineage24-dm1q ;;\n"))
+        assertTrue(script.contains("\n        lineage24-dm1q) echo \"2247540736 7833f28f493d455e8694e0f8028bf4d400e9cc04345165cb0112d7a9db27da45\" ;;\n"))
+        assertTrue(script.contains("\n        lineage24-infiniti|lineage24-dm1q) echo lineage ;;\n"))
+        // The lineage set's file list plus the two One UI 9.5 camera files, as for set "lineage".
+        assertTrue(script.contains("\n        lineage-dm1q) echo \"\$SET_LINEAGEGALAXY framework_patched_oneui95.jar libcamera_client_patched_oneui95.so\" ;;\n"))
+        assertTrue(image.id in script.substringAfter("\nIMAGES_GMS=\"").substringBefore("\"\n").split(' '))
+        fr.props["ro.product.model"] = "SM-S911B"
+        fr.props["ro.product.device"] = profile.codename
+        fr.props["ro.soc.model"] = profile.socModel
+        fr.writeProps()
+        val s = Stager(fr, profile, image.id)
+        for (other in listOf(Profiles.S_PLUS_8550, Profiles.S_ULTRA_8550, Profiles.S_8550_JP)) {
+            refused(fr.run(RootScript.Verb.BEGIN, "new", other.id, image.id, set.id, s.code), "does not run")
+        }
+        refused(s.begin(setId = PackageSets.ID_LINEAGE), "is not the file set")
+        s.prepare()
+        val marker = StageMarker.parse(File(fr.stage, StageMarker.FILE_NAME).readText())
+        assertEquals(image.id, marker?.imageId)
+        assertEquals(set.id, marker?.setId)
+        assertEquals((RootScript.SCRIPTS + set.names).toSet(), ShaList.parse(File(fr.stage, "files.sha256").readText()).entries.keys)
+        // Its Google apps are One UI's (guest_google.sh), so a launch may hide them.
+        refused(s.launch(hideGms = "1"), "test root: every launch check passed")
+        refused(s.launch(), "test root: every launch check passed")
+        // An S23 still on One UI 8: no One UI 8 set and no Android 17 on One UI 8 pair for it.
+        fr.props["ro.build.version.sdk"] = "36"
+        fr.writeProps()
+        refused(s.launch(), "Android SDK 36, the image is 37")
     }
 
     @Test
