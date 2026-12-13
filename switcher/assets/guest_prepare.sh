@@ -2583,6 +2583,8 @@ elif [ ! -d "$PETC" ] || [ -L "$PETC" ]; then
 # Galaxy (A36, 2026-11-15: full bright and full low by turns, heat). Over another mount ours stacks on top.
 elif grep -q " $PETC overlay .*lowerdir=$STAGE/product_etc_ov/up:" /proc/mounts; then
     echo "Display config: overlay on product/etc already there (an earlier prepare), left as it is"
+elif $BB awk -v m="$PETC/displayconfig" '$5 == m { f = 1 } END { exit !f }' /proc/self/mountinfo 2>/dev/null; then
+    echo "Display config: product/etc/displayconfig copy already bound (an earlier prepare), left as it is"
 elif [ -e "$PETC/displayconfig/display_port_147.xml" ] || [ -e "$PETC/displayconfig/display_port_148.xml" ]; then
     echo "Display config: the image has its own display_port_147/148, left as it is"
 else
@@ -2609,7 +2611,7 @@ else
     DOV="$STAGE/product_etc_ov"
     mkdir -p "$DOV"
     if ! mount | grep -q " $DOV "; then
-        $BB mount -t tmpfs -o size=256k,mode=755 tmpfs "$DOV" && $BB mount --make-private "$DOV" 2>/dev/null
+        $BB mount -t tmpfs -o size=8m,mode=755 tmpfs "$DOV" && $BB mount --make-private "$DOV" 2>/dev/null
     fi
     mkdir -p "$DOV/up/displayconfig"
     # Every other phone: the same One UI curve for the ports of its own built-in
@@ -2667,8 +2669,44 @@ else
     $BB chcon -R u:object_r:system_file:s0 "$DOV/up" 2>/dev/null || true
     if $BB mount -t overlay overlay -o "ro,lowerdir=$DOV/up:$PETC" "$PETC"; then
         echo "Display config: product/etc/displayconfig/display_port_ for ports ${DDC_PORTS:-none} (One UI's nits curve$([ "$DDC_LIGHTS" = 1 ] && echo " on the lights HAL's scale"), brightnessMaximum${DDC_MAX:- none}$([ $DDC_PROX = 1 ] && echo ", Samsung's IR proximity")$([ $DDC_AUTO = 1 ] && echo ", One UI-like auto brightness"))"
+    # 0.5.73: a kernel without overlayfs (Galaxy S22s on One UI 8: "Operation not supported", as for system_ext
+    # above). HyperOS then had no mapping for the panel ("requesting nits when no mapping exists" 900 times,
+    # R3139 S22 Ultra, S22 ZwnUi): very low brightness, slider dead. Its displayconfig folder is copied next to
+    # ours (ours win) and the copy bound over it.
+    elif [ -d "$PETC/displayconfig" ] && [ ! -L "$PETC/displayconfig" ] &&
+        cp -a -n "$PETC/displayconfig/." "$DOV/up/displayconfig/" &&
+        { $BB chcon -R u:object_r:system_file:s0 "$DOV/up/displayconfig" 2>/dev/null || true; } &&
+        $BB mount --bind "$DOV/up/displayconfig" "$PETC/displayconfig"; then
+        echo "Display config: no overlayfs; the image's displayconfig copied with display_port_ for ports ${DDC_PORTS:-none} (One UI's nits curve) and bound over it"
     else
         echo "Display config: read-only overlay on product/etc refused, left out"
+    fi
+fi
+# 0.5.73: HyperOS's torch tile takes Android's torch (CameraManager) only where its device file says
+# support_android_flashlight (miui.util.FeatureParser, product/etc/device_features/<ro.product.device>.xml);
+# otherwise Xiaomi's own torch path, which a Galaxy doesn't have. A Galaxy has no such file, so a tap on the tile
+# did nothing (S22 Ultra tester, test3: only the long-press menu, which asks CameraManager, lit the torch).
+# A folder with only this phone's file is bound over the image's (its files are for Xiaomi's devices, never this
+# one's name). ONEOS_GUEST_MI_TORCH=0: off.
+# Fork: the gate reads the guest's resolved system_ext (oneos_parts_target), not $ROOTFS/system_ext, which in a GSI is an absolute link to the host's own.
+MDEV=$(getprop ro.product.device 2>/dev/null | tr -cd 'A-Za-z0-9_-')
+if [ "${ONEOS_GUEST_MI_TORCH:-1}" = 1 ] && [ -n "$MDEV" ] && [ -e "$GUEST_SYSTEM_EXT/framework/miui-framework.jar" ] &&
+   [ -d "$PETC/device_features" ] && [ ! -L "$PETC/device_features" ] && [ ! -e "$PETC/device_features/$MDEV.xml" ]; then
+    if $BB awk -v m="$PETC/device_features" '$5 == m { f = 1 } END { exit !f }' /proc/self/mountinfo 2>/dev/null; then
+        echo "HyperOS torch: device_features already bound (an earlier prepare), left as it is"
+    else
+        MDF="$STAGE/mi_device_features"
+        mkdir -p "$MDF"
+        if ! mount | grep -q " $MDF "; then
+            $BB mount -t tmpfs -o size=64k,mode=755 tmpfs "$MDF" && $BB mount --make-private "$MDF" 2>/dev/null
+        fi
+        printf '%s\n' '<?xml version="1.0" encoding="utf-8"?>' '<features>' \
+            '    <bool name="support_android_flashlight">true</bool>' '</features>' > "$MDF/$MDEV.xml" &&
+            chmod 755 "$MDF" && chmod 644 "$MDF/$MDEV.xml" &&
+            { $BB chcon -R u:object_r:system_file:s0 "$MDF" 2>/dev/null || true; } &&
+            $BB mount --bind "$MDF" "$PETC/device_features" &&
+            echo "HyperOS torch: device_features/$MDEV.xml with support_android_flashlight (the torch tile uses Android's torch)" ||
+            echo "HyperOS torch: device_features not bound; the torch tile keeps Xiaomi's path"
     fi
 fi
 # HyperOS face unlock: FeatureParser reads device_features/<Build.DEVICE>.xml
@@ -2699,6 +2737,10 @@ if [ -e "$GUEST_SYSTEM_EXT/framework/miui-services.jar" ] && [ -n "$DFDEV" ] &&
             $BB mount -t tmpfs -o size=64k,mode=755 tmpfs "$DFOV" && $BB mount --make-private "$DFOV" 2>/dev/null
         fi
         mkdir -p "$DFOV/up"
+        # 0.5.73's torch fix (support_android_flashlight, above) sits in a file of the same name under this overlay,
+        # which hides it: the same key here, so the torch tile still takes Android's torch. ONEOS_GUEST_MI_TORCH=0: off.
+        DF_TORCH=''
+        [ "${ONEOS_GUEST_MI_TORCH:-1}" = 1 ] && DF_TORCH='    <bool name="support_android_flashlight">true</bool>'
         cat > "$DFOV/up/$DFDEV.xml" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
 <features>
@@ -2707,6 +2749,7 @@ if [ -e "$GUEST_SYSTEM_EXT/framework/miui-services.jar" ] && [ -n "$DFDEV" ] &&
          false and MIUI hides face unlock. The keys portrait face unlock needs:
          the standard FaceManager path (TEE) and the region gate. -->
     <bool name="support_tee_face_unlock">true</bool>
+$DF_TORCH
     <string-array name="support_face_unlock_region_dom">
         <item>ALL</item>
     </string-array>
@@ -2718,7 +2761,7 @@ EOF
         chmod 755 "$DFOV/up" && chmod 644 "$DFOV/up/$DFDEV.xml"
         $BB chcon -R u:object_r:system_file:s0 "$DFOV/up" 2>/dev/null || true
         if $BB mount -t overlay overlay -o "ro,lowerdir=$DFOV/up:$DFDIR" "$DFDIR"; then
-            echo "HyperOS face features: $DFDIR/$DFDEV.xml over the image's (TEE face unlock, region ALL)"
+            echo "HyperOS face features: $DFDIR/$DFDEV.xml over the image's (TEE face unlock, region ALL$([ -n "$DF_TORCH" ] && echo ', Android torch'))"
         else
             echo "!!! HyperOS face features: read-only overlay on $DFDIR refused; Settings keeps face unlock hidden"
         fi
@@ -11374,6 +11417,34 @@ if [ "$A17_ON_A16" = 1 ]; then
     done
     echo "Experimental One UI 9.5 on One UI 8: the image's own modules:${A16M:- none staged} (and conscrypt, profiling above when staged)"
 fi
+# 0.5.73: HyperOS 4 Global's libutils.so (Looper::pollInnerNs) waits with epoll_pwait2, a Linux 5.11 call. On the
+# S22s' 5.10 kernel it fails ENOSYS, so the guest's loopers never woke for input (R3104, S22 Ultra: the setup
+# wizard froze, touch dead) and system_server's RenderThread aborted ("Looper POLL_ERROR!"). On a kernel older
+# than 5.11 the call goes through a 72-byte shim to epoll_wait (timeout in ms, rounded up; negative = forever).
+# The image's own file, hash-pinned before and after. ONEOS_GUEST_PWAIT2_SHIM=0: off.
+LUJ="$ROOTFS/system/lib64/libutils.so"
+LUJ_OLD=6bc35b75712c4fd262dd4fa2c297de532ad5f0ef0d7ecd3f5f3fa479abdbba57
+LUJ_NEW=235ba1d67fc61d13968db77ae17f88025732b49c6091adfddee2dfcca82079d8
+kv=$(uname -r | $BB awk -F. '{ printf "%d", $1 * 100 + $2 }')
+if [ "${ONEOS_GUEST_PWAIT2_SHIM:-1}" = 1 ] && [ "${kv:-999}" -lt 511 ] && [ -f "$LUJ" ] && [ ! -L "$LUJ" ] &&
+   [ "$($BB sha256sum "$LUJ" 2>/dev/null | $BB cut -c1-64)" = "$LUJ_OLD" ]; then
+    LUP="$STAGE/libutils_pwait2_shim.so"
+    if [ "$($BB sha256sum "$LUP" 2>/dev/null | $BB cut -c1-64)" != "$LUJ_NEW" ]; then
+        cp -f "$LUJ" "$LUP.tmp" &&
+            $BB printf '\230' | $BB dd of="$LUP.tmp" bs=1 seek=208 count=1 conv=notrunc 2>/dev/null &&
+            $BB printf '\230' | $BB dd of="$LUP.tmp" bs=1 seek=216 count=1 conv=notrunc 2>/dev/null &&
+            $BB printf '\333' | $BB dd of="$LUP.tmp" bs=1 seek=119012 count=1 conv=notrunc 2>/dev/null &&
+            $BB printf '\151\050\100\251\351\001\370\267\013\175\200\322\051\175\013\233\353\107\210\322\353\001\240\362\112\001\013\213\013\110\210\322\353\001\240\362\112\011\313\232\051\001\012\213\353\173\100\262\077\001\013\353\051\321\213\232\343\003\011\052\103\377\377\027\003\000\200\022\101\377\377\027' |
+                $BB dd of="$LUP.tmp" bs=1 seek=138320 count=72 conv=notrunc 2>/dev/null &&
+            [ "$($BB sha256sum "$LUP.tmp" 2>/dev/null | $BB cut -c1-64)" = "$LUJ_NEW" ] && mv -f "$LUP.tmp" "$LUP" ||
+            { rm -f "$LUP.tmp"; echo "!!! epoll_pwait2 shim: not made (hash after the change did not match); the image's libutils.so stays"; }
+    fi
+    if [ "$($BB sha256sum "$LUP" 2>/dev/null | $BB cut -c1-64)" = "$LUJ_NEW" ]; then
+        chmod 644 "$LUP"
+        $BB chcon u:object_r:system_lib_file:s0 "$LUP" 2>/dev/null || true
+        $BB mount --bind "$LUP" "$LUJ" && echo "Bound libutils_pwait2_shim.so -> $LUJ (kernel $(uname -r | cut -d- -f1) has no epoll_pwait2: HyperOS's loopers wait with epoll_wait)"
+    fi
+fi
 # A preview image (the Android 18 Developer Preview, codename DEV, SDK 37.2 on One UI 9's 37.0): its framework's
 # statsd calls are newer than One UI's module (A36 third run 12-05: system_server died loading libstatshidl.so,
 # "cannot locate symbol AStatsEvent_setTimestampNanos"), so the image's own statsd and uprobestats (statsd needs
@@ -13407,6 +13478,18 @@ if [ "$A17_ON_A16" = 1 ] && [ "${ONEOS_GUEST_NFC_APP:-1}" = 1 ] && [ ! -e /apex/
             cp "$l" "$NAD/lib/arm64/$b" && nl="$nl $b" || nok=0
         done
         cp "$NP" "$STAGE/nfc_app/com.android.nfc.xml" || nok=0
+        # 0.5.73: NfcApplication asks ActivityManager.getCurrentUser() as it starts, which needs INTERACT_ACROSS_USERS
+        # (or _FULL, a signature permission). The module's app is signed with the ROM's NFC key, not its platform
+        # key (Evolution X: NfcNciApex 32ce35f4, framework-res 40eb6862), so as a priv-app it gets only what its
+        # privapp list names, and the module's list doesn't name it: com.android.nfc died ~3,000 times a session
+        # on the S22 Ultra in Evolution X, LineageOS, PixelOS and HyperOS ("Permission Denial: getCurrentUser()
+        # from uid=1027", R3131 R3100 R3102 R3104), no NFC. INTERACT_ACROSS_USERS is privileged: added to the list.
+        if [ $nok = 1 ] && ! grep -q '"android.permission.INTERACT_ACROSS_USERS"' "$STAGE/nfc_app/com.android.nfc.xml"; then
+            sed -i 's#</privapp-permissions>#<permission name="android.permission.INTERACT_ACROSS_USERS"/></privapp-permissions>#' \
+                "$STAGE/nfc_app/com.android.nfc.xml" &&
+                grep -q '"android.permission.INTERACT_ACROSS_USERS"' "$STAGE/nfc_app/com.android.nfc.xml" &&
+                echo "NFC: INTERACT_ACROSS_USERS added to its privapp list (getCurrentUser at start)"
+        fi
         [ -f "$NS" ] && { cp "$NS" "$STAGE/nfc_app/preinstalled-packages-com.android.nfc.xml" || nok=0; }
         if [ $nok = 1 ]; then
             chmod 755 "$STAGE/nfc_app" "$NAD" "$NAD/lib" "$NAD/lib/arm64"; chmod 644 "$NAD/NfcNci.apk" "$NAD"/lib/arm64/*.so "$STAGE"/nfc_app/*.xml
