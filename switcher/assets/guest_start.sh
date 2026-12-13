@@ -2029,7 +2029,19 @@ for id in $(dumpsys SurfaceFlinger --display-id 2>/dev/null | sed -n 's/^Display
     if [ $OPLUS = 1 ]; then
         echo "display $id: through mode $3 ($4 Hz) to DisplayManager's mode $tm at $tlo-$thi Hz: $r"
     else
-        echo "display $id: through mode $3 ($4 Hz) to mode $1, pinned at $2 Hz: $r"
+        echo "display $id: through mode $3 ($4 Hz) to mode $1, pinned at $2 Hz, rendering $tlo-$thi: $r"
+    fi
+    # Upstream 0.5.56 (owner, A36 Evolution X: "60hz for a36 etc ... not locked to 120hz always", tested live 11-30),
+    # which the fork had not carried: on an adaptive panel, once the composer has the top mode, the pin comes off
+    # again and DisplayManager switches the panel itself (the guest's Screen refresh rate settings; the lowest mode
+    # on a still screen, the top one on touch and while anything moves; OneOSDefaultRefresh.apk sets the framework's
+    # default at the top). Galaxy S23 LineageOS 24 (owner, 12-13): both flag files there and the panel still at
+    # physical [120, 120], render [96, 120], all session; its panel has 120, 96 and 60 Hz modes and no LFD
+    # (vrr_lfd "no support LFD"), so 120 Hz is what it shows. SurfaceFlinger clears its backdoor flag only when a
+    # backdoor call fails: a mode id no display has ends it. ONEOS_GUEST_DM_REFRESH=0 keeps the pin above.
+    if [ "$OPLUS" = 0 ] && [ "$tlo" != "$thi" ] && [ -f /data/oneos_dm_refresh ]; then
+        r=$(timeout 5 service call SurfaceFlinger 1035 i32 2147483647 i64 "$id" f "$tlo" f "$thi" 2>&1 | tr -s ' \n' ' ' | cut -c1-80)
+        echo "display $id: pin released to DisplayManager (panel $tlo-$thi Hz): $r"
     fi
     last=$id; n=$((n + 1))
 done
