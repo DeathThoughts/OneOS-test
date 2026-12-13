@@ -354,7 +354,10 @@ case "$gpid" in ""|*[!0-9]*) ;; *)
         kill -9 "$gpid" 2>/dev/null || true
     fi ;;
 esac
-if [ -f $S/heat_cap.active ]; then
+# The Light performance profile (oneos_switch.sh, light_perf.active) the same
+# way, also with the heat cap off: the full clock back, for One UI's SSRM to set
+# its own profile again when its framework starts.
+if [ -f $S/heat_cap.active ] || [ -f $S/light_perf.active ]; then
     hc=""
     # Samsung's CPU ceiling vote, if the heat cap released it (power saving was
     # off): -1 again, for One UI's new SSRM to vote afresh. Restoring One UI's
@@ -389,8 +392,11 @@ if [ -f $S/heat_cap.active ]; then
         esac
         rm -f $S/gpu_max_clock.before
     fi
-    rm -f $S/heat_cap.active
-    echo "Heat cap: stopped, CPU policies and GPU at full clock:$hc"
+    hl="Heat cap: stopped"
+    [ -f $S/heat_cap.active ] || hl="Light performance profile: ended"
+    [ -f $S/heat_cap.active ] && [ -f $S/light_perf.active ] && hl="$hl, light profile ended"
+    rm -f $S/heat_cap.active $S/light_perf.active $S/light_perf.ceil
+    echo "$hl, CPU policies and GPU at full clock:$hc"
 fi
 rm -f $S/heat_cap.level
 # The guest boost (oneos_switch.sh; S23 SM-S911B, ColorOS 17, no boost in the

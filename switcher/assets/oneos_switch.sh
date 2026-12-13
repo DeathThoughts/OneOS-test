@@ -326,6 +326,8 @@ oneos_parts_validate || refuse "additional guest partition images failed preflig
 case "${ONEOS_GUEST_GMS:-1}" in 0|1) ;; *) refuse "ONEOS_GUEST_GMS=$ONEOS_GUEST_GMS (0 or 1)" ;; esac
 # Cool down when hot (the heat cap below): 0 or 1, unset meaning 1.
 case "${ONEOS_HEAT_CAP:-1}" in 0|1) ;; *) refuse "ONEOS_HEAT_CAP=$ONEOS_HEAT_CAP (0 or 1)" ;; esac
+# Light performance profile (oneos_light_ceil, below): 0 or 1, unset meaning 0.
+case "${ONEOS_GUEST_LIGHT_PERF:-0}" in 0|1) ;; *) refuse "ONEOS_GUEST_LIGHT_PERF=$ONEOS_GUEST_LIGHT_PERF (0 or 1)" ;; esac
 # The heat cap's CPU levels (the CPU's own thermal zones): 0 or 1, unset meaning 1.
 case "${ONEOS_HEAT_CAP_CPU:-1}" in 0|1) ;; *) refuse "ONEOS_HEAT_CAP_CPU=$ONEOS_HEAT_CAP_CPU (0 or 1)" ;; esac
 # The guest boost (touch and screen-on, below): 0 or 1, unset meaning 1. Only
@@ -3459,7 +3461,12 @@ if [ "${ONEOS_GUEST_EXYNOS_PERF:-1}" = 1 ]; then
     # hold (A36 12-07: min_pwrlevel 8->5->0->8 within seconds); devfreq/min_freq is left alone by it and held.
     # Kept in the steady state, restored at return. ONEOS_GUEST_QTI_GPU_FLOOR=0: off; =<MHz> another floor.
     QG=/sys/class/kgsl/kgsl-3d0
-    if [ "${ONEOS_GUEST_QTI_GPU_FLOOR:-500}" != 0 ] && [ -w "$QG/devfreq/min_freq" ] && [ -r "$QG/devfreq/available_frequencies" ]; then
+    # Not with the Light performance profile (ONEOS_GUEST_LIGHT_PERF=1, below): its GPU ceiling is 550 of
+    # 719 MHz on the S23 SM-S911B (One UI's Light, 2026-12-13), and the floor's first step at or above 500 MHz
+    # would pin the GPU at that ceiling. The steady script has no qti_gpu_floor to write again then.
+    if [ "${ONEOS_GUEST_LIGHT_PERF:-0}" = 1 ] && [ "${ONEOS_GUEST_QTI_GPU_FLOOR:-500}" != 0 ] && [ -w "$QG/devfreq/min_freq" ]; then
+        echo "Qualcomm GPU floor: skipped, the Light performance profile caps the GPU (ONEOS_GUEST_LIGHT_PERF=1)"
+    elif [ "${ONEOS_GUEST_QTI_GPU_FLOOR:-500}" != 0 ] && [ -w "$QG/devfreq/min_freq" ] && [ -r "$QG/devfreq/available_frequencies" ]; then
         qg_want=$(( ${ONEOS_GUEST_QTI_GPU_FLOOR:-500} * 1000000 ))
         qg_f=""
         for qg_a in $(cat "$QG/devfreq/available_frequencies" 2>/dev/null); do
@@ -6814,6 +6821,70 @@ else
 fi
 unset UI_ACTIVATOR
 
+# Light performance profile (ONEOS_GUEST_LIGHT_PERF=1, Advanced: Light
+# performance profile; owner 2026-12-13). One UI's own Light profile (Settings,
+# Performance profile) is SSRM's, which stops with One UI's framework, so a
+# guest never had it. Measured on the owner's S23 SM-S911B, Standard to Light:
+# scaling_max_freq of policy0 2016000 -> 1900800, policy3 2803200 -> 2457600,
+# policy7 3360000 -> 2726400 kHz, kgsl devfreq max_freq 719 -> 550 MHz;
+# scaling_min_freq, the GPU's min_freq and the cpu.uclamp.max of top-app,
+# foreground and background stayed. The same ceilings for any phone, as
+# per-mille of each policy's cpuinfo_max_freq by its place in policy order: the
+# first 943, the last 812 (also a phone's only one), any between 877; the GPU
+# 765 of its top step. Each goes down to the highest step at or under it, from
+# the policy's scaling_available_frequencies (the GPU: the heat cap's table,
+# kgsl's in MHz or Samsung's gpu_freq_table); a policy whose list does not read
+# gets the computed value. Written by the heat cap below as its full clock and
+# as the most any level allows, or once at the start with the heat cap off; the
+# return gives the full clock back (light_perf.active), and One UI's SSRM sets
+# its own profile again.
+# oneos_light_ceil <cpufreq dir> <kgsl-3d0 dir> <gpu_freq_table>: one line per
+# policy, "policyN <kHz>", in policy order, then "gpu <MHz>" (gpu_max_clock's
+# unit) when a GPU table reads. Reads only. scripts/test-light-perf.py runs it.
+oneos_light_ceil() {
+    lc_ids=$(for lc_p in "$1"/policy*; do
+        lc_i=${lc_p##*/policy}
+        case "$lc_i" in ''|*[!0-9]*) continue ;; esac
+        echo "$lc_i"
+    done | sort -n)
+    lc_n=0
+    for lc_i in $lc_ids; do lc_n=$((lc_n + 1)); done
+    lc_k=0
+    for lc_i in $lc_ids; do
+        lc_k=$((lc_k + 1))
+        lc_hw=$(cat "$1/policy$lc_i/cpuinfo_max_freq" 2>/dev/null)
+        case "$lc_hw" in ''|*[!0-9]*) continue ;; esac
+        if [ $lc_k = $lc_n ]; then lc_pm=812; elif [ $lc_k = 1 ]; then lc_pm=943; else lc_pm=877; fi
+        # awk: kHz times per-mille passes 2^31 (3360000 * 812), past a 32-bit shell's arithmetic.
+        lc_v=$(cat "$1/policy$lc_i/scaling_available_frequencies" 2>/dev/null | awk -v hw="$lc_hw" -v pm=$lc_pm '
+            BEGIN { lim = int(hw * pm / 1000); m = 0 }
+            { for (i = 1; i <= NF; i++) if ($i ~ /^[0-9]+$/ && $i + 0 <= lim && $i + 0 > m) m = $i + 0 }
+            END { if (m > 0) printf "%d\n", m; else printf "%d\n", lim }')
+        echo "policy$lc_i $lc_v"
+    done
+    if [ -r "$2/gpu_available_frequencies" ]; then
+        awk '{for(i=1;i<=NF;i++)if($i~/^[0-9]+$/)printf "%d ", int($i/1000000)}' "$2/gpu_available_frequencies" 2>/dev/null
+    elif [ -r "$3" ]; then
+        awk '{for(i=1;i<=NF;i++)if($i~/^[0-9]+$/)printf "%d ", $i}' "$3" 2>/dev/null
+    fi | awk '{ for (i = 1; i <= NF; i++) { v[++n] = $i + 0; if ($i + 0 > top) top = $i + 0 } }
+        END { if (top <= 0) exit; lim = int(top * 765 / 1000); m = 0
+              for (i = 1; i <= n; i++) if (v[i] <= lim && v[i] > m) m = v[i]
+              printf "gpu %d\n", (m > 0 ? m : lim) }'
+}
+LIGHT_PERF=0; [ "${ONEOS_GUEST_LIGHT_PERF:-0}" = 1 ] && LIGHT_PERF=1
+# LIGHT_CEIL: "policy0=1900800 policy3=2457600 ..."; LIGHT_GPU: MHz, 0 for none.
+# light_perf.ceil keeps them for the performance worker (fold8_coloros.sh).
+LIGHT_CEIL=''; LIGHT_GPU=0
+rm -f "$STAGE/light_perf.active" "$STAGE/light_perf.ceil"
+if [ $LIGHT_PERF = 1 ]; then
+    LIGHT_OUT=$(oneos_light_ceil /sys/devices/system/cpu/cpufreq /sys/class/kgsl/kgsl-3d0 /sys/kernel/gpu/gpu_freq_table)
+    LIGHT_CEIL=$(echo "$LIGHT_OUT" | awk '$1 ~ /^policy[0-9]+$/ && $2 ~ /^[0-9]+$/ { printf "%s%s=%s", s, $1, $2; s = " " }')
+    LIGHT_GPU=$(echo "$LIGHT_OUT" | awk '$1 == "gpu" && $2 ~ /^[0-9]+$/ { print $2 }')
+    case "$LIGHT_GPU" in ''|*[!0-9]*) LIGHT_GPU=0 ;; esac
+    echo "$LIGHT_OUT" > "$STAGE/light_perf.ceil"
+    echo "Light performance profile: on (ONEOS_GUEST_LIGHT_PERF=1): $LIGHT_CEIL gpu=$LIGHT_GPU MHz"
+fi
+
 # Samsung CPU/GPU votes survive the host framework; capability-detected on every profile.
 # 0.4.38: only with the heat cap off (Cool down when hot, Advanced). With it on, the heat cap
 # below caps from 45 C and lifts One UI's stale vote itself; the worker only releases under
@@ -7230,6 +7301,9 @@ fi
 # finished.
 rm -f "$STAGE/heat_cap.active" "$STAGE/heat_cap.level"
 HEAT_CAP=0; [ "${ONEOS_HEAT_CAP:-1}" = 1 ] && HEAT_CAP=1
+# Light performance profile (LIGHT_CEIL, LIGHT_GPU above): the cap's full clock
+# is its ceilings, and every level at most them; heat_cap.log says "light profile".
+LIGHT_TAG=''; [ $LIGHT_PERF = 1 ] && LIGHT_TAG=', light profile'
 HEAT_CAP_CPU=0; [ "${ONEOS_HEAT_CAP_CPU:-1}" = 1 ] && HEAT_CAP_CPU=1
 GUEST_THERMAL_MAP=0
 if [ "${ONEOS_GUEST_THERMAL_MAP:-1}" = 1 ]; then
@@ -7258,6 +7332,7 @@ if [ $HEAT_CAP = 1 ] || [ $GUEST_THERMAL_MAP = 1 ]; then
         echo \"# \$(date) OneOS heat cap off (Cool down when hot): the guest thermal/charging bridge only\" > \$F
     fi
     [ $GUEST_THERMAL_MAP = 1 ] && echo \"# guest thermal status from skin: NONE, LIGHT 47, MODERATE 50, SEVERE 53, the HAL status from 56 C (1 C hysteresis)\" >> \$F
+    [ $HEAT_CAP = 1 ] && [ ${LIGHT_PERF:-0} = 1 ] && echo \"# light profile (ONEOS_GUEST_LIGHT_PERF=1): full clock is $LIGHT_CEIL gpu=${LIGHT_GPU:-0} MHz, and every level at most that\" >> \$F
     # Every 30 s, this loop's own readings, for a before/after comparison (S25 Ultra,
     # coloros17-findx9u-in-1105, sessions db475ad5017133c4 and a12bf19e1931e81a);
     # heat_cap.log keeps its lines (scripts/test-heat-cap-cpu.py).
@@ -7280,13 +7355,21 @@ if [ $HEAT_CAP = 1 ] || [ $GUEST_THERMAL_MAP = 1 ]; then
         # One UI's power saving was on: its GPU vote is the user's choice, not a stale one.
         [ \"\$1\" != 100 ] || [ \"$HOST_LOW_POWER\" = 0 ] || return 0
         [ -f $STAGE/gpu_max_clock.before ] || cat \$GMC > $STAGE/gpu_max_clock.before 2>/dev/null
-        t=\$(echo \$GT | awk -v max=\$((GTOP * \$1 / 100)) '{for(i=1;i<=NF;i++)if(\$i<=max&&\$i>m)m=\$i}END{print m+0}')
+        mx=\$((GTOP * \$1 / 100))
+        # Light performance profile: 100 is its GPU ceiling, and no level above it.
+        [ ${LIGHT_GPU:-0} -gt 0 ] && [ \$mx -gt ${LIGHT_GPU:-0} ] && mx=${LIGHT_GPU:-0}
+        t=\$(echo \$GT | awk -v max=\$mx '{for(i=1;i<=NF;i++)if(\$i<=max&&\$i>m)m=\$i}END{print m+0}')
         [ \"\$t\" -gt 0 ] || t=\$(echo \$GT | awk '{for(i=1;i<=NF;i++)if(!m||\$i<m)m=\$i}END{print m+0}')
         echo \$t > \$GMC 2>/dev/null
         c=\"\$c gpu=\$(cat \$GMC 2>/dev/null)/\$GTOP\"
     }
     gpu_capped() {
-        [ -r \$GMC ] && [ \"\$GTOP\" -gt 0 ] 2>/dev/null && [ \"\$(cat \$GMC 2>/dev/null)\" != \"\$GTOP\" ]
+        gf=\$GTOP; [ ${LIGHT_GPU:-0} -gt 0 ] && gf=${LIGHT_GPU:-0}
+        [ -r \$GMC ] && [ \"\$GTOP\" -gt 0 ] 2>/dev/null && [ \"\$(cat \$GMC 2>/dev/null)\" != \"\$gf\" ]
+    }
+    # Light performance profile (above): a policy's ceiling (policy0 ...), empty without it.
+    lceil() {
+        for le in $LIGHT_CEIL; do case \$le in \"\$1\"=*) echo \${le#*=}; return 0 ;; esac; done
     }
     full() {
         c=''
@@ -7303,11 +7386,12 @@ if [ $HEAT_CAP = 1 ] || [ $GUEST_THERMAL_MAP = 1 ]; then
         for p in /sys/devices/system/cpu/cpufreq/policy*; do
             hw=\$(cat \$p/cpuinfo_max_freq 2>/dev/null)
             case \"\$hw\" in ''|*[!0-9]*) continue ;; esac
-            echo \$hw > \$p/scaling_max_freq 2>/dev/null
+            lt=\$(lceil \${p##*/}); [ -n \"\$lt\" ] || lt=\$hw
+            echo \$lt > \$p/scaling_max_freq 2>/dev/null
             c=\"\$c \${p##*/}=\$(cat \$p/scaling_max_freq 2>/dev/null)/\$hw\"
         done
         gpu_at 100
-        echo \"\$(date +%T) \$1: full clock:\$c\" >> \$F
+        echo \"\$(date +%T) \$1: full clock$LIGHT_TAG:\$c\" >> \$F
     }
     cam_limit() {
         if [ \"$HOST_LOW_POWER\" = 0 ] && [ -w \$CFL ] && [ \"\$(cat \$CFL 2>/dev/null)\" != -1 ] && ! pidof com.sec.android.app.camera >/dev/null 2>&1; then
@@ -7335,6 +7419,17 @@ if [ $HEAT_CAP = 1 ] || [ $GUEST_THERMAL_MAP = 1 ]; then
             if [ -z \"\$ct\" ] || [ \"\$v\" -gt \"\$ct\" ]; then ct=\$v; cz=\$ty; fi
         done
     }
+    # Light performance profile: its ceilings from the start, before any reading (the level stays 0).
+    if [ $HEAT_CAP = 1 ] && [ ${LIGHT_PERF:-0} = 1 ]; then
+        c=''
+        for p in /sys/devices/system/cpu/cpufreq/policy*; do
+            lt=\$(lceil \${p##*/}); [ -n \"\$lt\" ] || continue
+            echo \$lt > \$p/scaling_max_freq 2>/dev/null
+            c=\"\$c \${p##*/}=\$(cat \$p/scaling_max_freq 2>/dev/null)/\$(cat \$p/cpuinfo_max_freq 2>/dev/null)\"
+        done
+        gpu_at 100
+        echo \"\$(date +%T) light profile at the start:\$c\" >> \$F
+    fi
     lvl=0; first=1; tl=-1; lp=''
     # The level for the guest boost below: no boost at level 3.
     [ $HEAT_CAP = 1 ] && echo 0 > $STAGE/heat_cap.level
@@ -7423,7 +7518,8 @@ if [ $HEAT_CAP = 1 ] || [ $GUEST_THERMAL_MAP = 1 ]; then
             if [ \"\$new\" = 0 ] && [ \$first = 1 ]; then
                 capped=''
                 for p in /sys/devices/system/cpu/cpufreq/policy*; do
-                    [ \"\$(cat \$p/scaling_max_freq 2>/dev/null)\" = \"\$(cat \$p/cpuinfo_max_freq 2>/dev/null)\" ] || capped=1
+                    lt=\$(lceil \${p##*/}); [ -n \"\$lt\" ] || lt=\$(cat \$p/cpuinfo_max_freq 2>/dev/null)
+                    [ \"\$(cat \$p/scaling_max_freq 2>/dev/null)\" = \"\$lt\" ] || capped=1
                 done
                 gpu_capped && capped=1
                 if [ -n \"\$capped\" ]; then full \"\$why, a cap from before the switch lifted\"
@@ -7436,11 +7532,13 @@ if [ $HEAT_CAP = 1 ] || [ $GUEST_THERMAL_MAP = 1 ]; then
                 for p in /sys/devices/system/cpu/cpufreq/policy*; do
                     hw=\$(cat \$p/cpuinfo_max_freq 2>/dev/null)
                     case \"\$hw\" in ''|*[!0-9]*) continue ;; esac
-                    echo \$((hw / 100 * pct)) > \$p/scaling_max_freq 2>/dev/null
+                    v=\$((hw / 100 * pct))
+                    lt=\$(lceil \${p##*/}); [ -n \"\$lt\" ] && [ \$lt -lt \$v ] && v=\$lt
+                    echo \$v > \$p/scaling_max_freq 2>/dev/null
                     c=\"\$c \${p##*/}=\$(cat \$p/scaling_max_freq 2>/dev/null)/\$hw\"
                 done
                 gpu_at \$pct
-                echo \"\$(date +%T) \$why, level \$lvl to \$new: \$pct%:\$c\" >> \$F
+                echo \"\$(date +%T) \$why, level \$lvl to \$new: \$pct%$LIGHT_TAG:\$c\" >> \$F
             fi
             [ \"\$new\" = \"\$lvl\" ] || echo \$new > $STAGE/heat_cap.level
             lvl=\$new; first=0
@@ -7460,6 +7558,36 @@ if [ $HEAT_CAP = 1 ] || [ $GUEST_THERMAL_MAP = 1 ]; then
     [ $GUEST_THERMAL_MAP = 1 ] && echo "Guest thermal status: from the skin temperature, the HAL status from 56 C ($STAGE/heat_cap.log)"
 else
     echo "Heat cap: off (ONEOS_HEAT_CAP=0, Cool down when hot off in Advanced); guest thermal status: the HAL's"
+fi
+# Light performance profile with the heat cap off: its ceilings once, now
+# (oneos_light_apply). The performance worker (fold8_coloros.sh, which runs only
+# with the heat cap off) keeps under them through light_perf.ceil.
+# light_perf.active: the return gives the full clock back.
+# oneos_light_apply <cpufreq dir> <gpu_max_clock> <stage>
+oneos_light_apply() {
+    la_c=''
+    for la_e in $LIGHT_CEIL; do
+        la_p="$1/${la_e%%=*}"
+        [ -w "$la_p/scaling_max_freq" ] || continue
+        echo "${la_e#*=}" > "$la_p/scaling_max_freq" 2>/dev/null
+        la_c="$la_c ${la_e%%=*}=$(cat "$la_p/scaling_max_freq" 2>/dev/null)/$(cat "$la_p/cpuinfo_max_freq" 2>/dev/null)"
+    done
+    # Samsung's GPU ceiling vote, as the heat cap writes it (gpu_at): not over One UI's power saving.
+    if [ "$LIGHT_GPU" -gt 0 ] 2>/dev/null && [ -w "$2" ] && [ "$HOST_LOW_POWER" = 0 ]; then
+        [ -f "$3/gpu_max_clock.before" ] || cat "$2" > "$3/gpu_max_clock.before" 2>/dev/null
+        echo "$LIGHT_GPU" > "$2" 2>/dev/null
+        la_c="$la_c gpu=$(cat "$2" 2>/dev/null)"
+    fi
+    : > "$3/light_perf.active"
+    echo "Light performance profile: ceilings with the heat cap off:$la_c"
+}
+if [ $LIGHT_PERF = 1 ]; then
+    if [ $HEAT_CAP = 1 ]; then
+        : > "$STAGE/light_perf.active"
+        echo "Light performance profile: the heat cap's full clock ($STAGE/heat_cap.log)"
+    else
+        oneos_light_apply /sys/devices/system/cpu/cpufreq /sys/kernel/gpu/gpu_max_clock "$STAGE"
+    fi
 fi
 
 # Guest boost (S23 SM-S911B, ColorOS 17, session cba68d07cbd3acef, 2026-11-15).

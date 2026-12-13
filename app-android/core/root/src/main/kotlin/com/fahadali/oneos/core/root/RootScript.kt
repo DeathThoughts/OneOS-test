@@ -34,7 +34,8 @@ import com.fahadali.oneos.core.model.PackageSets
  * `ONEOS_GUEST_HIDE_GMS`, `ONEOS_HEAT_CAP`, `ONEOS_GUEST_SEC_IMS` and (0.4.32)
  * `ONEOS_GUEST_EDM_STUB`, then optionally `ONEOS_VERBOSE_BOOT`, `ONEOS_FULL_LOGS`,
  * `ONEOS_PATCH_AUTO`, `ONEOS_GUEST_VULKAN`, `ONEOS_SHARE_FILES` and
- * `ONEOS_PYB110_SCHEDULER_TRIAL` and `ONEOS_ONEUI95_MEDIA_CHIP` (0 or 1 each, full logs defaults to 1).
+ * `ONEOS_PYB110_SCHEDULER_TRIAL`, `ONEOS_ONEUI95_MEDIA_CHIP`, `ONEOS_GUEST_NOW_PLAYING` and
+ * `ONEOS_GUEST_LIGHT_PERF` (0 or 1 each, full logs defaults to 1).
  */
 object RootScript {
     const val ASSET = "root/oneos_root.sh"
@@ -283,7 +284,7 @@ object RootScript {
                 arg(3, DEC, "a versionCode")
             }
             Verb.LAUNCH -> {
-                if (args.size !in 7..17) need(17)
+                if (args.size !in 7..18) need(18)
                 args.getOrNull(0)?.let { if (it != "session" && it != "dry") p += "launch: mode '$it'" }
                 arg(1, DEC, "a versionCode")
                 arg(2, HEX16, "a session id")
@@ -302,6 +303,7 @@ object RootScript {
                 args.getOrNull(14)?.let { if (it != "0" && it != "1") p += "launch: PYB110 scheduler trials is not 0 or 1" }
                 args.getOrNull(15)?.let { if (it != "0" && it != "1") p += "launch: media chip is not 0 or 1" }
                 args.getOrNull(16)?.let { if (it != "0" && it != "1") p += "launch: Now Playing is not 0 or 1" }
+                args.getOrNull(17)?.let { if (it != "0" && it != "1") p += "launch: Light performance profile is not 0 or 1" }
             }
             Verb.RECOVER, Verb.OLD_LIST, Verb.REMOVE, Verb.REMOVE_SYSTEM, Verb.RESET_DATA, Verb.BRING_CLEAR, Verb.BRING_STATUS, Verb.GUEST_FP_CLEAR -> need(0)
             Verb.GOOGLE_ACCOUNTS -> {

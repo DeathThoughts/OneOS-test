@@ -263,6 +263,20 @@ object SessionPrefs {
     }
 
     /**
+     * Light performance profile (Advanced; owner 2026-12-13), `ONEOS_GUEST_LIGHT_PERF` for every launch. Off by
+     * default. One UI's own Light profile (Settings, Performance profile) is SSRM's, which does not run in the
+     * other system; on, the session sets the same ceilings itself (oneos_switch.sh): each CPU policy at 943, 877
+     * or 812 per mille of its top clock (first, middle, last policy) and the GPU at 765, each down to a step the
+     * policy has. On the owner's S23 SM-S911B that is One UI's Light exactly: 1900800 of 2016000, 2457600 of
+     * 2803200 and 2726400 of 3360000 kHz, and 550 of 719 MHz. Cool down when hot still caps under it.
+     */
+    fun lightPerf(ctx: Context): Boolean = p(ctx).getBoolean("light_perf", false)
+
+    fun setLightPerf(ctx: Context, on: Boolean) {
+        p(ctx).edit().putBoolean("light_perf", on).apply()
+    }
+
+    /**
      * The Home of the last finished check (HomeState.snapshot), shown
      * read-only on the next cold start while that start's check runs
      * (Readiness.coldStartHome); null when none or not readable.

@@ -23,6 +23,8 @@
     <string name="advanced_restore_summary">Só é necessário depois de um reinício forçado durante uma sessão</string>
     <string name="advanced_heat_cap_title">Esfriar quando quente</string>
     <string name="advanced_heat_cap_summary">O controle de temperatura da One UI não roda no outro sistema. A partir de 45 °C, o OneOS deixa o processador mais lento lá até o celular esfriar.</string>
+    <string name="advanced_light_perf_title">Perfil de desempenho leve</string>
+    <string name="advanced_light_perf_summary">Como o perfil Leve da One UI: o processador e a parte gráfica ficam um pouco abaixo da velocidade máxima no outro sistema, para o celular esquentar e gastar menos bateria.</string>
     <string name="advanced_full_logs_title">Logs completos da sessão</string>
     <string name="advanced_full_logs_summary">Registra tudo o que os sistemas fazem, para relatórios de bugs. Desligado por padrão: aquece mais e ocupa armazenamento. Ligue quando algo der errado e depois envie um relatório.</string>
     <string name="advanced_card_help">Ajuda</string>
