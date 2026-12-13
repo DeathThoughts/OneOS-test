@@ -78,8 +78,10 @@ the S23's overlays, and they are taken from it on their own.
 ## The package set
 
 `lineage-dm1q` has the `lineage` set's files and roles
-(app-android/packages/lineage.sha256's names), built for this image:
-`scripts/make-overlays.sh` with `ONEOS_GUEST_FP_CHAIN=1` on the S23 image
+(app-android/packages/lineage.sha256's names) but ims-ext-common_patched.jar
+(this image has no ims-ext-common.jar), built for this image:
+`scripts/make-overlays.sh` with `ONEOS_GUEST_FP_CHAIN=1` and
+`ONEOS_GUEST_OWN_BIOMETRICS=1` on the S23 image
 (into `out/overlays_lineage_dm1q_r1`), then the telephony signal gate and the
 One UI 9.5 camera files as lineage r11-r19 got them; OneOSGuest.apk,
 samcam_a.tar and samcam_bar.tar are lineage r22's. Neither tethering nor the
@@ -88,6 +90,18 @@ source-built cellbroadcast module. Its Google apps come from One UI as for
 Play services, Play Store and Services Framework over the guest's product
 partition, so a launch may hide them (root's IMAGES_GMS) and none is
 presented from a payload.
+
+The guest enrolls its own fingerprints and faces (owner, 2026-12-13; CLAUDE.md):
+under the throwaway secure user 90, through the phone's own HAL, while One UI's
+enrollments are never removed (guest_no_biometric_cleanup,
+guest_no_biometric_remove). guest_no_biometric_writes.py and
+guest_fingerprint_readonly.py are left out; the first refused this build anyway
+(`FingerprintEnrollClient.doEnroll()V reaches ISession's enroll past
+startHalOperation()`). This build is R8-compiled, so
+guest_force_aidl_fingerprint.py and guest_pdb_frp_inactive.py learnt its shapes
+(the older shapes come out byte for byte as before). The RROs,
+oneos-telephony.jar and OneOSPixelDoze.apk are lineage r22's files: the ones
+built here had the same contents under a throwaway signing key.
 
 Its files that no other release hosts are published from the branch
 `set-files/lineage-dm1q-r1` with the **Publish set files** workflow
