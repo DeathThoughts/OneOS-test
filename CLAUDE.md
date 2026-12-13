@@ -14,8 +14,12 @@ subagent does the hands-on work.
   version bumps, comments, docs. The owner picks the subagents' model; every
   subagent is started with that model named explicitly, never left to
   inherit the main session's.
-- Light changes (a few lines, docs, CLAUDE.md, a pin or a wording fix) the
-  main session makes itself (owner, 2026-11-18): a brief would cost more.
+- Every file change, light ones included, goes to a subagent run in the
+  background (owner, 2026-12-13, replacing the 2026-11-18 light-change
+  exception): the main session stays free to talk with the owner while the
+  work runs. Opus for the boot path, biometrics and safety; sonnet for
+  mechanical changes. Only an edit to this file the owner asked for is made
+  by the main session itself.
 - The main session reviews every result before it is committed: a full
   review for anything in the guest's boot path (guest_start.sh,
   guest_prepare.sh, oneos_switch.sh, return_to_oneui.sh), safety,
