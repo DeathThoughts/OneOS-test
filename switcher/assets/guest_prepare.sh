@@ -6054,7 +6054,7 @@ case "$TELE_IMAGE" in
             TELE_KIND=package
             TELE_TARGETS="com.oplus.onetrace com.oplus.olc"
         fi ;;
-    lineage24-infiniti|infinityx41-findx9u)
+    lineage24-infiniti|lineage24-dm1q|infinityx41-findx9u)
         # LineageParts has its own stats opt-out. Apply it only when the
         # guest's LineageSettings provider answers with a known value.
         TELE_KIND=lineage

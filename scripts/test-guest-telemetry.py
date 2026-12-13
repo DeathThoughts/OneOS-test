@@ -85,6 +85,7 @@ class GuestTelemetryTest(unittest.TestCase):
             ("originos7-pd2609ma", "package", "com.bbk.iqoo.logsystem"),
             ("oxygenos16-cph2745", "package", "com.oplus.onetrace com.oplus.olc"),
             ("lineage24-infiniti", "lineage", "stats_collection"),
+            ("lineage24-dm1q", "lineage", "stats_collection"),
             ("infinityx41-findx9u", "lineage", "stats_collection"),
             ("oneui95-s948b", "samsung", "samsung_errorlog_agree"),
         ]:

@@ -3683,11 +3683,13 @@ fi
 # An OxygenOS image (its stable display size resource, see "stable display size"
 # in the UI activator).
 GUEST_OXYGEN=0; grep -q '^  "image": "oxygenos' "$STAGE/.oneos_stage" 2>/dev/null && GUEST_OXYGEN=1
-# LineageOS 24 and X9UInfinityX 4.1 map SoundSettings to CATEGORY_SOUND.
+# LineageOS 24 (the OnePlus 15 build; the Galaxy S23 build has the same
+# LineageOS Settings, not yet tried there) and X9UInfinityX 4.1 map
+# SoundSettings to CATEGORY_SOUND.
 # The latter's Settings source (6d0cd76c) binds provider switches through
 # isChecked/onCheckedChanged too. Each image keeps its own saved preference.
 GUEST_DOLBY_SETTINGS=0
-if grep -qE '^  "image": "(lineage24-infiniti|infinityx41-findx9u)"' "$STAGE/.oneos_stage" 2>/dev/null; then
+if grep -qE '^  "image": "(lineage24-infiniti|lineage24-dm1q|infinityx41-findx9u)"' "$STAGE/.oneos_stage" 2>/dev/null; then
     GUEST_DOLBY_SETTINGS=1
 fi
 # Start UI Activator daemon. One pass per boot of the guest: after a soft
