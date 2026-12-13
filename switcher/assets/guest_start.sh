@@ -947,6 +947,45 @@ oneos_media_hold_log() {
     return 0
 }
 
+# Root shells' /storage (Termux su, adb shell, module scripts). Android's init binds /mnt/user/0 onto
+# /storage for its own namespace; here /storage is guest_start.sh's tmpfs, and the guest's vold drops
+# the /data/media/0 bind on /storage/emulated/0 at its start. Galaxy S23 LineageOS 24 (owner, 12-13):
+# `ls /sdcard/` "No such file or directory" (/storage/self missing) and an empty /storage/emulated/0,
+# so a root shell's files went to the tmpfs, in RAM, and were lost; only /data/media/0 worked.
+# Once vold's views settle: its FUSE view onto /storage/emulated (MediaProvider's rules, as for an
+# app) and /storage/self/primary, which /sdcard points to. Apps are not affected: zygote binds
+# /mnt/user/<user> over /storage in each app's namespace. ONEOS_GUEST_ROOT_STORAGE=0 leaves it out.
+oneos_storage_root_view() {
+    [ "${ONEOS_GUEST_ROOT_STORAGE:-1}" = 1 ] || { echo "[Pivoted Root] Root storage view: off (ONEOS_GUEST_ROOT_STORAGE=$ONEOS_GUEST_ROOT_STORAGE)"; return 0; }
+    oneos_sv_fuse=$("$BB" awk '$5 == "/mnt/user/0/emulated" && $9 == "fuse" { n++ } END { print n + 0 }' /proc/self/mountinfo)
+    if [ "$oneos_sv_fuse" != 1 ] || [ ! -d /mnt/user/0/emulated/0 ]; then
+        echo "[Pivoted Root] Root storage view skipped: no single FUSE view at /mnt/user/0/emulated ($oneos_sv_fuse)"
+        return 0
+    fi
+    if [ -L /storage ] || [ -L /storage/emulated ] || [ ! -d /storage/emulated ]; then
+        echo "[Pivoted Root] Root storage view skipped: /storage/emulated is missing or a symlink"
+        return 0
+    fi
+    if "$BB" awk '$5 == "/storage/emulated" || $5 == "/storage/emulated/0" { f = 1 } END { exit !f }' /proc/self/mountinfo; then
+        echo "[Pivoted Root] Root storage view: /storage/emulated already mounted, left as it is"
+    elif "$BB" mount --bind /mnt/user/0/emulated /storage/emulated; then
+        echo "[Pivoted Root] Root storage view: /mnt/user/0/emulated (vold's FUSE) bound onto /storage/emulated"
+    else
+        echo "[Pivoted Root] Root storage view: binding /mnt/user/0/emulated onto /storage/emulated failed"
+        return 0
+    fi
+    if [ -L /storage/self ] || { [ -e /storage/self ] && [ ! -d /storage/self ]; }; then
+        echo "[Pivoted Root] Root storage view: /storage/self is not a directory; /sdcard left as it is"
+    elif [ -e /storage/self/primary ] || [ -L /storage/self/primary ]; then
+        echo "[Pivoted Root] Root storage view: /storage/self/primary already there"
+    elif "$BB" mkdir -p /storage/self && "$BB" ln -s /storage/emulated/0 /storage/self/primary; then
+        echo "[Pivoted Root] Root storage view: /storage/self/primary -> /storage/emulated/0 (/sdcard)"
+    else
+        echo "[Pivoted Root] Root storage view: /storage/self/primary could not be made"
+    fi
+    return 0
+}
+
 oneos_media_late() {
     oneos_media_t0=$("$BB" date +%s)
     oneos_media_n=0
@@ -999,6 +1038,7 @@ oneos_media_late() {
     # Started first, before any album is listed or published, and from /
     # so it never holds a hold dir; it never delays the publish.
     ( cd / 2>/dev/null; oneos_media_watch ) </dev/null &
+    oneos_storage_root_view
     echo "[Pivoted Root] Media prototype: the guest's vold built its storage views at $oneos_media_first_at, settled at $("$BB" date +%T): $oneos_media_bases"
 
     oneos_media_s=$("$BB" date +%s)
