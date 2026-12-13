@@ -88,7 +88,7 @@ class PackageSetsTest {
         assertEquals("out/overlays_pixel_f8u_r21", pixel.sourceDir)
         assertEquals(
             listOf(PackageSets.N6_GLOBAL_F8, n6, PackageSets.X9U_IN_1105_SULTRA, pixel, PackageSets.PIXEL_SULTRA, PackageSets.PIXEL_F8, PackageSets.PIXEL9_SULTRA,
-                PackageSets.INFINITYX, PackageSets.HYPER_F8U, PackageSets.HYPER_HK, PackageSets.HYPER_POPSICLE, PackageSets.HYPER_MADRID, PackageSets.NOTHING_F8U, PackageSets.NOTHING_A, PackageSets.OXYGEN16, PackageSets.OXYGEN17_PAD, PackageSets.ORIGINOS, PackageSets.LINEAGE, PackageSets.TWINTY_S23, PackageSets.PYB110_S23, PackageSets.ONEUI95, PackageSets.ONEUI95_F8, PackageSets.ONEUI95_A16, PackageSets.X9U_IN_1105_A16, PackageSets.NOTHING_A_A16, PackageSets.PIXELOS, PackageSets.EVOX, PackageSets.ANDROID18, PackageSets.PIXEL18, PackageSets.EVOX_A16, PackageSets.PIXEL18_A16,
+                PackageSets.INFINITYX, PackageSets.HYPER_F8U, PackageSets.HYPER_HK, PackageSets.HYPER_POPSICLE, PackageSets.HYPER_MADRID, PackageSets.NOTHING_F8U, PackageSets.NOTHING_A, PackageSets.OXYGEN16, PackageSets.OXYGEN17_PAD, PackageSets.ORIGINOS, PackageSets.LINEAGE, PackageSets.LINEAGE_DM1Q, PackageSets.TWINTY_S23, PackageSets.PYB110_S23, PackageSets.ONEUI95, PackageSets.ONEUI95_F8, PackageSets.ONEUI95_A16, PackageSets.X9U_IN_1105_A16, PackageSets.NOTHING_A_A16, PackageSets.PIXELOS, PackageSets.EVOX, PackageSets.ANDROID18, PackageSets.PIXEL18, PackageSets.EVOX_A16, PackageSets.PIXEL18_A16,
                 PackageSets.LINEAGE_A16, PackageSets.PIXELOS_A16, PackageSets.INFINITYX_A16),
             PackageSets.ALL,
         )
@@ -194,6 +194,18 @@ class PackageSetsTest {
             lineage.files.filter { it.role in PackageFile.GUARDED }.map { it.name },
         )
         assertTrue(lineage.hasReturnApp && lineage.file(PackageSets.GUEST_APP)?.role == FileRole.GUEST_APP)
+        // LineageOS 24's Galaxy S23 build: the lineage set's files and roles for its own image (make-overlays.sh with
+        // ONEOS_GUEST_FP_CHAIN=1 on that image), left out alike; the base S23 only. Its pins come with its files.
+        val lineageS23 = PackageSets.LINEAGE_DM1Q
+        assertEquals("lineage-dm1q", lineageS23.id)
+        assertEquals(Images.ID_LINEAGE24_DM1Q, lineageS23.imageId)
+        assertEquals("out/overlays_lineage_dm1q_r1", lineageS23.sourceDir)
+        assertEquals(lineage.files.filterNot { it.name == "ims-ext-common_patched.jar" }, lineageS23.files)
+        assertTrue(lineageS23.file("ims-ext-common_patched.jar") == null)
+        assertEquals(lineage.omitted, lineageS23.omitted)
+        assertEquals(lineage.hasReturnApp, lineageS23.hasReturnApp)
+        assertTrue(lineageS23.id !in PackageSets.TESTER_ONLY)
+        assertEquals(PackageSets.LINEAGE_DM1Q, PackageSets.byId(Profiles.S_8550.choice(Images.ID_LINEAGE24_DM1Q)!!.packageSetId))
         // One UI 9.5 (0.5.22): the Galaxy S26 Ultra build's guard jars and camera libraries, the guest vold (r10), no SurfaceFlinger,
         // its gmssystem payload (presented, ImageRef.presentsGms), 22 payloads and the software floating features list.
         val oneui = PackageSets.ONEUI95

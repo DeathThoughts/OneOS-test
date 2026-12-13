@@ -47,6 +47,20 @@ fresh clone cannot extract a modern full OTA until it is redone: add op 14 to
 `FULL_OPS`, decode it with `zstd`, and read the type from
 `UnknownFieldSet(op)` when `op.HasField("type")` is false.
 
+### A custom ROM's own device build (block OTA)
+
+A ROM's build for a Galaxy itself (LineageOS 24 for the Galaxy S23, dm1q:
+docs/lineage-s23.md) brings that phone's own overlays (cutout, corners,
+status bar height, brightness curve, power_profile, fingerprint position).
+Such builds often ship as a block OTA (`*.new.dat.br` + `*.transfer.list`,
+no `payload.bin`): convert `system`, `system_ext` and `product` with
+sdat2img, not `payload-stream.py`, then MysticGSI as usual. Never merge the
+build's `odm` (or anything of its `vendor`): its `precompiled_sepolicy`,
+`ueventd.rc`, firmware and SKU props belong to a kernel and a vendor that do
+not run in a guest (docs/dead-ends.md). Take only its overlays, copied byte
+for byte into `/system/product/overlay`, and leave out any whose switch lives
+in a vendor property nothing sets in a guest.
+
 ## Per build (pinned by SHA-256)
 
 A new build ID of an image already supported counts as a new build here.

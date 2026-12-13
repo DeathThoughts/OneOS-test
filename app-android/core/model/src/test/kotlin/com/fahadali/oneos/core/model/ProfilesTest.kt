@@ -40,6 +40,42 @@ class ProfilesTest {
         assertEquals(ImageChoice(image, PackageSets.ID_PYB110_S23, tested = false), Profiles.S_8550.choice(image))
     }
 
+    /** LineageOS 24's Galaxy S23 build (dm1q): its overlays are the base S23's, so that phone only, right before the OnePlus 15 build. */
+    @Test
+    fun lineageS23BuildIsOfferedOnlyOnTheBaseGalaxyS23() {
+        val image = Images.ID_LINEAGE24_DM1Q
+        val choice = ImageChoice(image, PackageSets.ID_LINEAGE_DM1Q, tested = false)
+        for (profiles in listOf(Profiles.BUILT_IN, Profiles.STABLE, Profiles.RELEASE)) {
+            assertEquals(listOf(Profiles.ID_S_8550), profiles.filter { it.choice(image) != null }.map { it.id })
+            val s23 = profiles.first { it.id == Profiles.ID_S_8550 }
+            assertEquals(choice, s23.choice(image))
+            // Right before the generic build, so the LineageOS card shows the S23's own build first (SystemsActivity).
+            val ids = s23.choices.map { it.imageId }
+            assertEquals(ids.indexOf(Images.ID_LINEAGE) - 1, ids.indexOf(image))
+            assertEquals(ImageChoice(Images.ID_LINEAGE, PackageSets.ID_LINEAGE, tested = false), s23.choice(Images.ID_LINEAGE))
+            assertEquals(listOf(Images.ID_LINEAGE24_DM1Q, Images.ID_LINEAGE), s23.images().filter { it.family == SystemFamily.LINEAGE }.map { it.id })
+        }
+        for (p in listOf(Profiles.S_PLUS_8550, Profiles.S_ULTRA_8550, Profiles.S_8550_JP, Profiles.S_ULTRA_8550_JP)) assertNull(p.id, p.choice(image))
+    }
+
+    /**
+     * An S23 still on One UI 8 (SDK 36) is not offered the S23 build: no One UI 8 set exists for it, no with*OnA16 step adds
+     * one, and it is not an Android 17 on One UI 8 pair (Experimental.AOSP_A16_SETS), so the Android gate refuses it there.
+     */
+    @Test
+    fun lineageS23BuildIsNotOfferedOnOneUi8() {
+        val image = Images.LINEAGE24_DM1Q
+        assertTrue(Profiles.ID_S_8550 !in Profiles.AOSP_A16_PROFILES && Profiles.ID_S_8550 !in Profiles.COLOROS_A16_PROFILES)
+        assertTrue(image.id !in Experimental.AOSP_A16_SETS.keys)
+        assertFalse(Experimental.a17OnA16Pair(36, image, true, PackageSets.ID_LINEAGE_DM1Q))
+        assertFalse(Experimental.a17OnA16Pair(36, image, false, PackageSets.ID_LINEAGE_DM1Q))
+        for (profiles in listOf(Profiles.withOneUi95OnA16(Profiles.STABLE, hostSdk = 36), Profiles.RELEASE)) {
+            val s23 = profiles.first { it.id == Profiles.ID_S_8550 }
+            assertEquals(listOf(PackageSets.ID_LINEAGE_DM1Q), s23.choices.filter { it.imageId == image.id }.map { it.packageSetId })
+        }
+        assertEquals(37, image.sdk)
+    }
+
     @Test
     fun theFourBundlesResolveToTheirProfiles() {
         assertEquals(Profiles.F8U, Profiles.resolve(Bundles.F8U.facts).profile)
@@ -347,11 +383,13 @@ class ProfilesTest {
             // 0.4.91 (owner: "add oxygenos to s23 series on oneui8/8.5"): OxygenOS 16 for the ones still on One UI 8, before OriginOS.
             val original = listOf(xin, ImageChoice(Images.ID_PIXEL_KOMODO, PackageSets.ID_PIXEL9_SULTRA, tested = false), ifx, lineage, hyper, hyperHk,
                 ImageChoice(Images.ID_OXYGEN16, PackageSets.ID_OXYGEN16, tested = false), nothing, origin)
+            // The base S23 only: LineageOS 24's Galaxy S23 build right before the OnePlus 15 build.
+            val lineageS23 = ImageChoice(Images.ID_LINEAGE24_DM1Q, PackageSets.ID_LINEAGE_DM1Q, tested = false)
             val popsicle = ImageChoice(Images.ID_HYPEROS_POPSICLE, PackageSets.ID_HYPER_POPSICLE, tested = false)
             val madrid = ImageChoice(Images.ID_HYPEROS_MADRID, PackageSets.ID_HYPER_MADRID, tested = false)
             val twinity = ImageChoice(Images.ID_COLOROS17_TWINTY4C, PackageSets.ID_TWINTY_S23, tested = false)
             val pyb110 = ImageChoice(Images.ID_COLOROS17_PYB110, PackageSets.ID_PYB110_S23, tested = false)
-            assertEquals(if (p == s23) original.map { if (it.imageId in setOf(Images.ID_FIND_X9U_IN_1105, Images.ID_HYPEROS_HONGKONG)) it.copy(tested = true) else it } + popsicle + madrid + twinity + pyb110 + px + ev + p18 + oneui.copy(tested = true) else original + px + ev + p18 + oneui, p.choices)
+            assertEquals(if (p == s23) original.flatMap { if (it.imageId in setOf(Images.ID_FIND_X9U_IN_1105, Images.ID_HYPEROS_HONGKONG)) listOf(it.copy(tested = true)) else if (it == lineage) listOf(lineageS23, it) else listOf(it) } + popsicle + madrid + twinity + pyb110 + px + ev + p18 + oneui.copy(tested = true) else original + px + ev + p18 + oneui, p.choices)
             if (p == s23Plus) assertEquals(Profiles.S_ULTRA_8550.choices.map { it.copy(tested = false) }, p.choices)
             assertEquals(listOf(Profiles.ID_NOTE_EXPECT_NO_START), p.notes.map { it.id })
             assertEquals(Level.WARN, p.notes.single().level)
@@ -847,8 +885,8 @@ class ProfilesTest {
         val profile = Profiles.S26_FE
         assertEquals(profile, Profiles.resolve("SM-S741U", "r14s", "s5e9955").profile)
         assertEquals(FormFactor.BAR, profile.form)
-        // PYB110 remains S23-only, OxygenOS Pad is tablet-only, and the preview GSI is an A36 trial.
-        val excluded = setOf(Images.ID_COLOROS17_PYB110, Images.ID_OXYGEN17_PAD, Images.ID_ANDROID18_GSI)
+        // PYB110 and LineageOS 24's Galaxy S23 build remain S23-only, OxygenOS Pad is tablet-only, and the preview GSI is an A36 trial.
+        val excluded = setOf(Images.ID_COLOROS17_PYB110, Images.ID_LINEAGE24_DM1Q, Images.ID_OXYGEN17_PAD, Images.ID_ANDROID18_GSI)
         val android17 = Images.ALL.filter { it.sdk == 37 && it.id !in excluded }.map { it.id }.toSet()
         assertEquals(android17, profile.choices.map { it.imageId }.toSet())
         assertEquals(android17.size, profile.choices.size)
@@ -860,6 +898,7 @@ class ProfilesTest {
         assertEquals(PackageSets.ID_PIXEL_F8, profile.choice(Images.ID_PIXEL_YOGI)?.packageSetId)
         assertNull(profile.choice(Images.ID_OXYGEN16))
         assertNull(profile.choice(Images.ID_COLOROS17_PYB110))
+        assertNull(profile.choice(Images.ID_LINEAGE24_DM1Q))
         assertFalse(profile.testedWithAnyImage)
         assertEquals(listOf(Profiles.ID_NOTE_EXYNOS, Profiles.ID_NOTE_OLDER_VENDOR), profile.notes.map { it.id })
         assertNull(Profiles.resolve("SM-S741U", "b7s", "s5e9955").profile)
@@ -896,7 +935,9 @@ class ProfilesTest {
         for (p in Profiles.BUILT_IN) {
             val ids = p.choices.map { it.imageId }
             if (p in offerInfinity) {
-                assertEquals(p.id, ids.indexOf(Images.ID_INFINITYX) + 1, ids.indexOf(Images.ID_LINEAGE))
+                // The base Galaxy S23 has its own LineageOS build in between (lineageS23BuildIsOfferedOnlyOnTheBaseGalaxyS23).
+                val gap = if (p.id == Profiles.ID_S_8550) 2 else 1
+                assertEquals(p.id, ids.indexOf(Images.ID_INFINITYX) + gap, ids.indexOf(Images.ID_LINEAGE))
                 // 0.5.15: tested by the team on the Z Fold8 Ultra (the owner's runs).
                 assertEquals(p.id, ImageChoice(Images.ID_LINEAGE, PackageSets.ID_LINEAGE, tested = p.id == Profiles.ID_F8U), p.choice(Images.ID_LINEAGE))
             } else {

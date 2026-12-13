@@ -39,18 +39,24 @@ Owner's rule, 2026-11-18. When the owner sends another AI's report or audit
 
 ## Biometrics in the guest (fingerprint and face)
 
-- Enrollment happens in One UI only. The guest never enrolls a fingerprint or a
-  face of its own, and nothing is added that makes it able to.
-- The guest recognises the enrollments One UI already has: guest_prepare.sh
-  carries One UI's enrollment metadata across on every switch, the templates
-  stay in the phone's TEE, and the guest unlocks with them through the phone's
-  own HAL.
+Owner's rule, revised 2026-12-13 (as upstream 0.5.56 on).
+
+- The guest may enroll its own fingerprints and faces, as upstream does:
+  guest_fp_own.py and guest_face_own.py keep them under the throwaway secure
+  user 90, enrolled with the guest's own PIN, through the phone's own HAL, and
+  oneos_root.sh wipes user 90's templates and gatekeeper slot on return.
+- One UI's enrollments are never read, changed or removed:
+  guest_no_biometric_cleanup.py and guest_no_biometric_remove.py stay in every
+  set that builds the own-biometrics chain. A set built without the chain
+  keeps the old blockers (guest_no_biometric_writes.py,
+  guest_fingerprint_readonly.py) and unlocks with One UI's enrollments, which
+  guest_prepare.sh carries across on every switch.
+- make-overlays.sh leaves the blockers out only with
+  ONEOS_GUEST_OWN_BIOMETRICS=1, which needs ONEOS_GUEST_FP_CHAIN=1 (first set:
+  the Galaxy S23 LineageOS 24 set, lineage-dm1q).
 - The guest lock (guest_local_lock.py, upstream's) answers a matched guest
   credential with its own gatekeeper-password handle and hands guest Settings a
-  placeholder token for it, so Settings' biometric pages open. The phone's HAL
-  checks the token's MAC and refuses the placeholder, and
-  guest_no_biometric_writes.py still fails every guest enroll and removal
-  before the HAL, token or not. Enrollment still happens in One UI only.
+  placeholder token for it, so Settings' biometric pages open.
 - Safety comes first. Nothing of One UI's credentials (PIN, gatekeeper handle,
   synthetic-password blobs) is read or written. Host-side writes into the
   guest's data go through the no_symlink guard. A biometric path that fails

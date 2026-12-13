@@ -159,6 +159,8 @@ object Images {
     const val ID_ORIGINOS7 = "originos7-pd2609ma"
     /** Starts with "lineage": switcher/assets/boot_status.sh names the boot splash from it. */
     const val ID_LINEAGE = "lineage24-infiniti"
+    /** Starts with "lineage": switcher/assets/boot_status.sh names the boot splash from it. */
+    const val ID_LINEAGE24_DM1Q = "lineage24-dm1q"
     /** Starts with "oneui": switcher/assets/boot_status.sh names the boot splash from it. */
     const val ID_ONEUI95 = "oneui95-s948b"
     const val ID_PIXELOS_ONYX = "pixelos17-onyx"
@@ -757,6 +759,43 @@ object Images {
     )
 
     /**
+     * LineageOS 24, Galaxy S23 build (experimental): LineageOS's official Android 17 (SDK 37) nightly of 2026-12-10
+     * for the base Galaxy S23 itself (dm1q; lineage-24.0-20261210-nightly-dm1q-signed.zip, security patch
+     * 2026-12-01). The S23's own overlays (cutout, corners, status bar height, brightness curve, power_profile, the
+     * in-display fingerprint position) live in Lineage's odm and vendor, which a OneOS guest never uses. The zip is a
+     * block OTA: system, system_ext and product converted with sdat2img and prepared with MysticGSI e9d0fd3. Its odm
+     * is not merged; only the 14 S23 overlays from Lineage's odm and vendor are copied into /system/product/overlay,
+     * the IMS ones (off for now, owner 2026-12-12) and the Wi-Fi ones (they key on Lineage's vendor SKU property) left
+     * out (docs/lineage-s23.md). No Google apps, as in the OnePlus 15 build: a session with Google services takes One
+     * UI's through guest_google.sh (set id "lineage-dm1q", as for "lineage"), so googleServices is true, a launch may
+     * hide them and presentsGms stays false. Offered only on the base Galaxy S23 (SM-S911): the S23+ and S23 Ultra are
+     * other devices with other overlays. Built and read on a host only; untested on a phone.
+     */
+    val LINEAGE24_DM1Q = ImageRef(
+        id = ID_LINEAGE24_DM1Q,
+        label = "LineageOS 24, Galaxy S23 build",
+        shortName = "Galaxy S23",
+        name = "LineageOS 24",
+        variant = "Galaxy S23 build",
+        blurb = "LineageOS 24 (Android 17) built for the Galaxy S23 itself. Experimental, untested. Google apps come from One UI.",
+        downloadUrl = "https://github.com/DeathThoughts/OneOS-test/releases/tag/lineage24-dm1q-nightly-20261210",
+        sdk = 37,
+        buildId = "CP2A.260605.016",
+        gzName = "OneOS_LineageOS24_S23.img.gz",
+        gzBytes = 1_019_704_936L,
+        gzSha256 = "3715118bd66bef021b5f1db505bd541a4457dd978640e1adcdce09d9621f28bf",
+        rawBytes = 2_247_540_736L,
+        rawSha256 = "7833f28f493d455e8694e0f8028bf4d400e9cc04345165cb0112d7a9db27da45",
+        testedOn = null,
+        cpuRequired = emptyList(),
+        cpuUsedByApps = emptyList(),
+        googleServices = true,
+        presentsGms = false,
+        family = SystemFamily.LINEAGE,
+        mirrorUrlOverride = "https://github.com/DeathThoughts/OneOS-test/releases/download/lineage24-dm1q-nightly-20261210/OneOS_LineageOS24_S23.img.gz",
+    )
+
+    /**
      * One UI 9.5 (0.5.22, untested): Samsung's own Android 17 (SDK 37) system from the Galaxy S26 Ultra
      * (S948BXXU6ZZKN, ro.build.version.oneui 90500), for the phones on One UI 9. Its own family: Samsung's
      * data is not another system's. Google services from the image's own gmssystem payload, presented as on
@@ -959,7 +998,7 @@ object Images {
         family = SystemFamily.PIXEL,
     )
 
-    val ALL: List<ImageRef> = listOf(FIND_N6, FIND_X9U_IN_1105, COLOROS17_TWINTY4C, COLOROS17_PYB110, PIXEL_YOGI, PIXEL_KODIAK, PIXEL_KOMODO, INFINITYX, HYPEROS_LHASA, HYPEROS_HONGKONG, HYPEROS_POPSICLE, HYPEROS_MADRID, NOTHING_METROID, NOTHING_ASTEROIDS, OXYGEN16, OXYGEN17_PAD, ORIGINOS7, LINEAGE24, ONEUI95, PIXELOS_ONYX, EVOX_GARNET, ANDROID18_GSI, PIXEL18_PANTHER)
+    val ALL: List<ImageRef> = listOf(FIND_N6, FIND_X9U_IN_1105, COLOROS17_TWINTY4C, COLOROS17_PYB110, PIXEL_YOGI, PIXEL_KODIAK, PIXEL_KOMODO, INFINITYX, HYPEROS_LHASA, HYPEROS_HONGKONG, HYPEROS_POPSICLE, HYPEROS_MADRID, NOTHING_METROID, NOTHING_ASTEROIDS, OXYGEN16, OXYGEN17_PAD, ORIGINOS7, LINEAGE24, LINEAGE24_DM1Q, ONEUI95, PIXELOS_ONYX, EVOX_GARNET, ANDROID18_GSI, PIXEL18_PANTHER)
 
     fun byId(id: String, images: List<ImageRef> = ALL): ImageRef? = images.firstOrNull { it.id == id }
 

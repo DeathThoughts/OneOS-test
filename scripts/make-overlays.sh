@@ -190,6 +190,18 @@ BUILDS = [
         "service.incremental.so": "308015cd20592c7bce245a816fb13e045336ef659c326b3107a3bc86c40328ff",
         "crashrecovery-aosp.capex": "cc082be9ba96bcf361c11f7e6d6f23cf2e2abff7f118c855c0f0590e6fdee6b6",
     }, [("vold", 0xdf7b, NAME), ("vold", 0x64aa4, TRY_START), ("service.incremental.so", 0x64480, NAME)]),
+    # LineageOS 24.0 for the Galaxy S23 itself (dm1q nightly 2026-12-10, CP2A.260605.016, image
+    # lineage24-dm1q): vold has its own layout, start() takes its only "\0vold\0" at 0xe001
+    # (adrp + add at 0x63188; the other 9 references are log tags around 0xa0d3c) and try_start's
+    # tbz w19, #0, +0xd4 (the binary's only one) is at 0x62b74; service.incremental.so has the
+    # infiniti build's string offset (0x64480, lookups at 0xbc51c and 0xbea7c) in other bytes.
+    # Its compressed crashrecovery APEX (com.android.crashrecovery.capex) has AOSP's
+    # RescueParty.isDisabled (persist.sys.disable_rescue, persist.sys.enable_rescue).
+    ("LineageOS 24.0 CP2A.260605.016 (dm1q)", {
+        "vold": "4a1b9cb59bc0784d9222469e5d576fcb13ca429be7122a5d25bf50f41e970d3e",
+        "service.incremental.so": "2f21b3c97be2edee00718e85048d80b583b1b31dd31a531bafd91d2d49cbeb27",
+        "crashrecovery-aosp.capex": "4c88ffb0e99343896f4c444c0d1a608bae2939c843634fbee964daafc831cfed",
+    }, [("vold", 0xe001, NAME), ("vold", 0x62b74, TRY_START), ("service.incremental.so", 0x64480, NAME)]),
     # HyperOS OS4.0 (Xiaomi lhasa, 2026-10): start() takes "vold" at 0xf3fd
     # (adrp 0xf000 + add 0x3fd at 0x6e8f4, the binary's only "\0vold\0"),
     # try_start's tbz w19, #0, +0xd4 is at 0x6e2d4, and service.incremental.so
@@ -481,12 +493,25 @@ KEY_DIRS="$KEY_DIRS $(python3 -I "$ROOT/switcher/patches/guest_no_weaver.py" "$W
 # Nor removes templates from the phone's fingerprint and face sensors, where
 # One UI's enrolments live (patches/guest_no_biometric_cleanup.py).
 KEY_DIRS="$KEY_DIRS $(python3 -I "$ROOT/switcher/patches/guest_no_biometric_cleanup.py" "$WORK/services")"
+# ONEOS_GUEST_OWN_BIOMETRICS=1 (the Galaxy S23 LineageOS 24 set, owner 2026-12-13, as upstream 0.5.56 on): the
+# guest enrolls its own fingerprints and faces under the throwaway secure user 90 (guest_fp_own, guest_face_own),
+# so the two blockers below are left out. One UI's templates are still never removed (guest_no_biometric_cleanup
+# above, guest_no_biometric_remove in the chain), which is why it needs ONEOS_GUEST_FP_CHAIN=1. Lineage's
+# 20261210 FingerprintEnrollClient.doEnroll reaches the HAL past startHalOperation(), a shape
+# guest_no_biometric_writes.py refuses.
+OWN_BIO=${ONEOS_GUEST_OWN_BIOMETRICS:-0}
+if [ "$OWN_BIO" = 1 ] && [ "${ONEOS_GUEST_FP_CHAIN:-0}" != 1 ]; then
+    echo "ONEOS_GUEST_OWN_BIOMETRICS=1 needs ONEOS_GUEST_FP_CHAIN=1 (guest_no_biometric_remove keeps One UI's templates)" >&2
+    exit 1
+fi
 # Nor enrolls or removes one when it is asked to: fingerprints and faces are
 # enrolled in One UI only, and the guest unlocks with them. The four clients
 # that ask the HAL fail at their entry (patches/guest_no_biometric_writes.py;
 # "biowrites" in guards.txt). In a set from the next build of its
 # services_patched.jar on: the sets built before keep the jar they are pinned to.
+if [ "$OWN_BIO" != 1 ]; then
 KEY_DIRS="$KEY_DIRS $(python3 -I "$ROOT/switcher/patches/guest_no_biometric_writes.py" "$WORK/services")"
+fi
 # Samsung's host fingerprint HAL is AIDL v3 only. ColorOS's config picks the
 # absent HIDL 2.1 adapter and the guest never opens a sensor
 # (patches/guest_force_aidl_fingerprint.py).
@@ -494,7 +519,9 @@ KEY_DIRS="$KEY_DIRS $(python3 -I "$ROOT/switcher/patches/guest_force_aidl_finger
 # Fingerprints stay One UI's: the guest may authenticate, never enrol, remove,
 # rename, invalidate or clear the shared sensor's lockout
 # (patches/guest_fingerprint_readonly.py).
+if [ "$OWN_BIO" != 1 ]; then
 KEY_DIRS="$KEY_DIRS $(python3 -I "$ROOT/switcher/patches/guest_fingerprint_readonly.py" "$WORK/services")"
+fi
 # The phone's gatekeeper (screen lock), FRP partition and apexd stay One UI's;
 # guest apps get app ids from 15000 (no keystore namespace shared with One UI's
 # apps) and the guest makes no users or profiles (their per-user keys share
@@ -518,7 +545,7 @@ done
 # LockSettingsService.verifyGatekeeperPasswordHandle turns into a placeholder
 # token: guest Settings needs one before any biometric page (Nothing OS's Settings
 # crashed on Fingerprint without it). The phone's HAL checks a token's MAC and refuses
-# the placeholder, and guest_no_biometric_writes.py above fails every enroll and
+# the placeholder, and guest_no_biometric_writes.py above (when built in) fails every enroll and
 # removal before the HAL. The two patchers touch different classes. It goes in front of
 # guest_no_gatekeeper's guard, so it runs after that loop; a framework of another
 # shape is left as it is (no guest lock there, as before).
@@ -1485,8 +1512,17 @@ fi
 # apprecovery.proinstaller_patched.jar whenever it has miui-services.jar). vold_patched and
 # service.incremental_patched.so are listed with the services_patched.jar that
 # looks up "gvld": guest_prepare.sh binds all three or none of them.
+BIOWRITES="biowrites, "
+[ "$OWN_BIO" = 1 ] && BIOWRITES=""
 {
-    echo "# framework overlays built by scripts/make-overlays.sh with the storage, installd, power, sysrq, weaver, biometric, biowrites, gatekeeper, pdb, apexd, appid15000, nousers, nativeservices, wipesecrets, ksuappid and mediahold guards, and the secims carve-out (com.sec.imsservice kept in android.uid.system from /system_ext/priv-app/OneOSSecIms only)"
+    echo "# framework overlays built by scripts/make-overlays.sh with the storage, installd, power, sysrq, weaver, biometric, ${BIOWRITES}gatekeeper, pdb, apexd, appid15000, nousers, nativeservices, wipesecrets, ksuappid and mediahold guards, and the secims carve-out (com.sec.imsservice kept in android.uid.system from /system_ext/priv-app/OneOSSecIms only)"
+    if [ "${ONEOS_GUEST_FP_CHAIN:-0}" = 1 ]; then
+        echo "# biometric-remove guard: services_patched.jar never removes One UI's fingerprint or face templates (patches/guest_no_biometric_remove.py)"
+        echo "# ONEOS_GUEST_FP_CHAIN: services_patched.jar + patches/guest_no_biometric_remove.py, patches/guest_udfps_location.py, patches/guest_seh_touch.py, patches/guest_seh_arm.py, patches/guest_fp_own.py (helper OneOSGuestFp), patches/guest_face_own.py, patches/guest_fp_own_cleanup.py, patches/guest_prox_hover.py"
+    fi
+    if [ "$OWN_BIO" = 1 ]; then
+        echo "# ONEOS_GUEST_OWN_BIOMETRICS: the guest enrolls its own fingerprints and faces under secure user 90; no biowrites or fingerprint-readonly guard"
+    fi
     echo "# installd and IOemNetd codes read on the phone at runtime (OneOSInstalldCodes, OneOSOemNetdCodes): One UI 9.0 and 9.5 phones"
     echo "# charger power from Samsung's charging_type in BatteryService (OneOSChargePower)"
     if [ "${ONEOS_COLOROS_PARITY:-0}" = 1 ]; then

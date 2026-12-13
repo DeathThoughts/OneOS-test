@@ -486,7 +486,18 @@ class Wiring(unittest.TestCase):
         # A set records the guard in guards.txt's first line; nothing on the phone asks for the
         # word, so the sets built before it keep starting.
         header = next(l for l in text.split('\n') if 'echo "# framework overlays built by' in l)
-        self.assertRegex(header, r'\bbiometric, biowrites,')
+        self.assertRegex(header, r'\bbiometric, \$\{BIOWRITES\}gatekeeper,')
+        self.assertIn('BIOWRITES="biowrites, "\n[ "$OWN_BIO" = 1 ] && BIOWRITES=""\n', text)
+        # Only a set built with ONEOS_GUEST_OWN_BIOMETRICS=1 (Galaxy S23 LineageOS 24, owner 2026-12-13) leaves
+        # this guard and guest_fingerprint_readonly out, and only with the chain that still keeps
+        # One UI's templates (guest_no_biometric_remove) and writes upstream's removal-guard line.
+        for g in ('guest_no_biometric_writes', 'guest_fingerprint_readonly'):
+            self.assertIn('if [ "$OWN_BIO" != 1 ]; then\n' + line % g + 'fi\n', text, g)
+        self.assertIn('if [ "$OWN_BIO" = 1 ] && [ "${ONEOS_GUEST_FP_CHAIN:-0}" != 1 ]; then\n', text)
+        gate = text.index('OWN_BIO=${ONEOS_GUEST_OWN_BIOMETRICS:-0}\n')
+        self.assertLess(text.index(cleanup), gate)
+        self.assertLess(gate, text.index(writes))
+        self.assertIn('echo "# biometric-remove guard: ', text)
         for script in ('oneos_switch.sh', 'guest_google.sh'):
             self.assertNotIn('biowrites', (ROOT / 'switcher/assets' / script).read_text(), script)
 

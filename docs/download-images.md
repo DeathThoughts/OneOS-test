@@ -650,6 +650,14 @@ Downloads: each system's own link below (the SourceForge mirror, resumable); all
   - Galaxy S22 (docomo) (SC-51C, SM8450), not tested yet
   - Galaxy S22 Ultra (docomo) (SC-52C, SM8450), not tested yet
 
+## LineageOS 24, Galaxy S23 build
+
+- File: `OneOS_LineageOS24_S23.img.gz` (1.02 GB)
+- SHA-256: `3715118bd66bef021b5f1db505bd541a4457dd978640e1adcdce09d9621f28bf`
+- Download: https://github.com/DeathThoughts/OneOS-test/releases/download/lineage24-dm1q-nightly-20261210/OneOS_LineageOS24_S23.img.gz
+- Phones:
+  - Galaxy S23 (SM-S911, SM8550), not tested yet
+
 ## One UI 9.5, Galaxy S26 Ultra build
 
 - File: `OneOS_OneUI9.5b2_S26Ultra.img.gz` (7.92 GB)

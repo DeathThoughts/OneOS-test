@@ -29,7 +29,7 @@ IMAGE_SYSTEM = {
     'pixel11fold-yogi': 'pixel', 'pixel11pro-kodiak': 'pixel', 'pixel9proxl-komodo': 'pixel',
     'pixel18-panther': 'pixel18', 'android18-gsi': 'android18',
     'evox17-garnet': 'evox', 'pixelos17-onyx': 'pixelos',
-    'infinityx41-findx9u': 'infinityx', 'lineage24-infiniti': 'lineage',
+    'infinityx41-findx9u': 'infinityx', 'lineage24-infiniti': 'lineage', 'lineage24-dm1q': 'lineage',
     'hyperos-lhasa': 'hyperos', 'hyperos-hongkong': 'hyperos4',
     'oxygenos16-cph2745': 'oxygenos', 'oneui95-s948b': 'oneui',
 }
