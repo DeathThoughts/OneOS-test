@@ -31,6 +31,37 @@ ACT_START = '\nUI_ACTIVATOR="\n'
 
 
 def dq_end(text, i):
+    """Index of the double quote that closes the string opened just before i.
+
+    0.5.71 puts command substitutions with quotes of their own inside the activator's string
+    (`$([ "$HOST_TAB_S9_FE" = 1 ] && echo ' org.lineageos.setupwizard')`): the quotes inside `$( ... )`
+    do not close it, so those are skipped as the shell does (nested quotes, `\\x`, single quotes).
+    """
+    n = len(text)
+
+    def skip_cs(i):
+        # i is just after `$(`; returns the index after the matching `)`.
+        depth = 1
+        while i < n:
+            c = text[i]
+            if c == '\\':
+                i += 2
+                continue
+            if c == "'":
+                i = text.index("'", i + 1) + 1
+                continue
+            if c == '"':
+                i = dq_end(text, i + 1) + 1
+                continue
+            if c == '(':
+                depth += 1
+            elif c == ')':
+                depth -= 1
+                if depth == 0:
+                    return i + 1
+            i += 1
+        raise ValueError('unterminated $( in a double-quoted string')
+
     while True:
         c = text[i]
         if c == '\\':
@@ -38,7 +69,11 @@ def dq_end(text, i):
             continue
         if c == '"':
             return i
+        if text.startswith('$(', i) and not text.startswith('$((', i):
+            i = skip_cs(i + 2)
+            continue
         i += 1
+
 
 
 def extract_activator_refresh_snippet():
@@ -47,6 +82,10 @@ def extract_activator_refresh_snippet():
     r_start = act.index('            if [ $GUEST_OPLUS = 1 ] && [ $GUEST_ORR_DYN = 1 ]')
     oti_marker = "            $BB nsenter -t \\$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/dumpsys oplus_vrr_service oti false >/dev/null 2>&1 && echo '[UI Activator] refresh rate: ColorOS touch idle off'\n"
     r_end = act.index(oti_marker, r_start) + len(oti_marker)
+    # 0.5.71 made that line the else branch of the touch-idle `if` (oneos_oti_enabled): the block ends at its fi.
+    oti_fi = '            fi\n'
+    assert act.startswith(oti_fi, r_end), act[r_end:r_end + 60]
+    r_end += len(oti_fi)
     refresh_block = act[r_start:r_end]
 
     summary_lines = [

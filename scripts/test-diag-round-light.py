@@ -70,6 +70,8 @@ def round_text(src):
 
 def unquote(block, stage, bb, full_logs):
     block = block.replace('${ONEOS_FULL_LOGS:-1}', full_logs)
+    # 0.5.71: the debuggerd stacks are also gated on the switch's own ONEOS_DIAG_STACKS knob (default 0 = off), written in.
+    block = block.replace('${ONEOS_DIAG_STACKS:-0}', '0')
     block = re.sub(r'(?<!\\)\$STAGE\b', stage, block)
     block = re.sub(r'(?<!\\)\$BB\b', bb, block)
     left = re.findall(r'(?<!\\)\$[A-Za-z_{(]', block)
@@ -150,8 +152,9 @@ class Round(unittest.TestCase):
         sfout = 'echo "find service: SurfaceFlinger"' if sf_stuck else ''
         stub_body = {
             'bb': 'case "$*" in *"dumpsys SurfaceFlinger"*) %s ;; esac' % sfout,
-            'pidof': 'case "$1" in com.android.launcher) echo %s ;; com.android.systemui) echo %s ;; esac'
-                     % (launcher, systemui),
+            # 0.5.33 narrowed the fd scan to `pidof system_server getevent busybox sh`: the stub answers for it too.
+            'pidof': 'case "$1" in com.android.launcher) echo %s ;; com.android.systemui) echo %s ;; system_server) echo %s ;; esac'
+                     % (launcher, systemui, sf),
         }
         for name in ('bb', 'dumpsys', 'getprop', 'logcat', 'pidof', 'getevent', 'ls'):
             f = stubs / name
@@ -160,7 +163,10 @@ class Round(unittest.TestCase):
         text = unquote(round_text(SOURCE), str(stage), str(stubs / 'bb'), full_logs)
         self.assertEqual(1, text.count(TOUCH_GLOB))
         text = text.replace(TOUCH_GLOB, str(Path(d, 'input')) + '/event*')
-        script = 'dname=%s; home=%s; SFP=%s; D=%s/diag_$dname\n%s' % (dname, home, sf, stage, text)
+        # A busybox built with standalone-shell applets (Debian/Ubuntu's) runs pidof, ls, getprop... as its own applets
+        # ahead of PATH, so the stubs are also bound as functions, as test-net-watch-apex.py does.
+        pre = ''.join('%s() { "%s/%s" "$@"; }\n' % (n, stubs, n) for n in ('dumpsys', 'getprop', 'logcat', 'pidof', 'getevent', 'ls'))
+        script = pre + 'dname=%s; home=%s; SFP=%s; D=%s/diag_$dname\n%s' % (dname, home, sf, stage, text)
         bb = busybox()
         shell = [bb, 'sh'] if bb else ['sh']
         env = dict(os.environ, PATH='%s:%s' % (stubs, os.environ['PATH']), CALLS=str(calls))
@@ -173,7 +179,7 @@ class Round(unittest.TestCase):
             'debuggerd native': [l for l in log if l.startswith('bb ') and re.search(r'debuggerd \d+$', l)
                                  and not l.endswith('debuggerd ' + sf)],
             'debuggerd sf': [l for l in log if l.startswith('bb ') and l.endswith('debuggerd ' + sf)],
-            'fd scan': [l for l in log if l.startswith('ls ') and '/fd/' in l],
+            'fd scan': [l for l in log if l.startswith('ls -l /proc/') and l.endswith('/fd')],
             'getevent': [l for l in log if l.startswith('getevent ')],
             'user0': [l for l in log if 'get-started-user-state' in l],
         }, diag, stage, (launcher, systemui, sf)

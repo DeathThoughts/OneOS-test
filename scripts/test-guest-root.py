@@ -44,7 +44,10 @@ class NativeBundleTest(unittest.TestCase):
 #include <stdint.h>
 #include <string.h>
 """ + function("write_all") + function("unpack") + "\nint main(int n,char **v){return n==2?unpack(v[1]):1;}\n")
-        subprocess.run(["cc", "-O2", "-Wall", "-Wextra", "-Werror", str(source), "-o", str(cls.binary)], check=True)
+        # gcc 13 flags guest_root.c's one-line `if(fread(...)!=len)break;path[len]=0;` (the second statement is not guarded,
+        # which is the intent): every other warning stays an error, this style one does not fail the build (clang is quiet).
+        subprocess.run(["cc", "-O2", "-Wall", "-Wextra", "-Werror", "-Wno-error=misleading-indentation", str(source),
+                        "-o", str(cls.binary)], check=True)
 
     @classmethod
     def tearDownClass(cls):

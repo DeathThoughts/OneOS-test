@@ -45,8 +45,10 @@ class OplusAod(unittest.TestCase):
                                  env=dict(os.environ, STAGE=str(stage), ROOTFS=str(rootfs), GUEST_SYSTEM_EXT=str(rootfs / 'system_ext'),
                                           HOST=str(host), **(env or {})))
             self.assertEqual('', out.stderr)
-            lines = out.stdout.splitlines()
-            return lines[:-1], lines[-1][len('ADDED='):].split()
+            # 0.5.71 runs the wallpaper-AOD and refresh-rate-menu features in the same stretch of guest_prepare.sh (the
+            # END anchor is after them); their log lines are not this test's, only the Always-On Display ones are.
+            lines = [l for l in out.stdout.splitlines()[:-1] if l.startswith('ColorOS Always-On Display')]
+            return lines, out.stdout.splitlines()[-1][len('ADDED='):].split()
 
     def test_the_installed_aod_app_on_a_phone_with_aod(self):
         for image in ('coloros17-findx9u-in', 'oxygenos16-cph2745'):
@@ -80,8 +82,9 @@ class OplusAod(unittest.TestCase):
                 self.assertEqual(['ColorOS Always-On Display: left off (One UI has no AOD on this phone)'], lines)
         # An LCD device (e.g. Galaxy Tab S9 FE) whose floating_feature.xml omits AOD_ITEM
         # even though its panel_drv kernel driver exposes /sys/class/lcd/panel/alpm = 0.
-        # Only on the Tab S9 FE (ONEUI95_TAB_S9_FE=1): every other phone keeps the panel's low-power node.
-        lines, added = self.run_block(floating='', alpm=True, env={'ONEUI95_TAB_S9_FE': '1'})
+        # Only on the Tab S9 FE (TAB_S9_FE_HOST=1, the block's own host check since 0.5.6x): every other phone keeps
+        # the panel's low-power node.
+        lines, added = self.run_block(floating='', alpm=True, env={'TAB_S9_FE_HOST': '1'})
         self.assertEqual(['x.first'], added)
         self.assertEqual(['ColorOS Always-On Display: left off (One UI has no AOD on this phone)'], lines)
         lines, added = self.run_block(floating='', alpm=True)
@@ -98,8 +101,12 @@ class OplusAod(unittest.TestCase):
         lines, added = self.run_block(env={'ONEOS_GUEST_AOD': '0'})
         self.assertEqual((['ColorOS Always-On Display: left off (ONEOS_GUEST_AOD=0)'], ['x.first']), (lines, added))
 
-    def test_the_find_n6_build_keeps_its_own_rules(self):
-        self.assertEqual(([], ['x.first']), self.run_block(image='coloros17-findn6'))
+    def test_the_find_n6_build_gets_it_on_the_folds_without_the_fold8_rules(self):
+        # 0.4.98: the Find N6 build is no longer left out (Fold7, Fold6, Fold5 had no AOD in their Settings, report
+        # 3ef946ef); the Z Fold8 sets already have the feature in ADDED from above, which is the case below.
+        lines, added = self.run_block(image='coloros17-findn6')
+        self.assertEqual(['x.first', FEATURE], added)
+        self.assertEqual(['ColorOS Always-On Display: on (One UI has AOD here; com.oplus.aod installed)'], lines)
         # Already declared (the Z Fold8 sets): no second entry, no line.
         self.assertEqual(([], ['x.first', FEATURE]), self.run_block(added='x.first ' + FEATURE))
 

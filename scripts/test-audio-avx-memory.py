@@ -7,7 +7,7 @@ never appears with One UI's audioserver stopped, and every switch paid about 5.5
 
 The AVX block is cut out of the script (from "AVX=ro.audio..." to the else of the guest-audio
 branch) and run with getprop, service, resetprop and sleep stubbed (each logs its call). Checked:
-- no memory: polls 10 times with sleeps, overrides, writes $STAGE/oneos_avx_absent (the fingerprint of
+- no memory: one check, the wake, then polls 10 times with sleeps, overrides, writes $STAGE/oneos_avx_absent (the fingerprint of
   inplace_base/props, mode 600, no .tmp left);
 - memory with the same fingerprint: one check, no sleep, override, " (remembered for this firmware)";
 - memory and the extension found: no override, the memory file removed;
@@ -32,6 +32,10 @@ END = 'else\n    rm -f "$STAGE/data/guest_audio.flag" "$STAGE/host_audio_hal_svc
 FP = 'samsung/e3qxeea/e3q:16/BP2A.250605.031.A3/S938BXXU1AYA1:user/release-keys'
 OVERRIDE = "Audio: ro.audio.ihaladaptervendorextension_enabled=false for the session (no IHalAdapterVendorExtension with One UI's audioserver stopped)"
 REMEMBERED_LINE = 'Audio: no IHalAdapterVendorExtension after the wait; remembered for this firmware'
+# A firmware not remembered: upstream 0.5.63's probe (one check, the PING_TRANSACTION wake through
+# `service call`, then up to 10 checks with a sleep between two), so 12 `service` calls and 9 sleeps.
+POLL_CHECKS = 12
+POLL_SLEEPS = 9
 
 
 def block(src):
@@ -109,8 +113,8 @@ class Avx(unittest.TestCase):
 
     def test_no_memory_polls_overrides_and_remembers(self):
         for g in self.each():
-            self.assertEqual(11, g['checks'])
-            self.assertEqual(10, g['sleeps'])
+            self.assertEqual(POLL_CHECKS, g['checks'])
+            self.assertEqual(POLL_SLEEPS, g['sleeps'])
             self.assertEqual(['resetprop -n ro.audio.ihaladaptervendorextension_enabled false'], g['resetprop'])
             self.assertEqual('ro.audio.ihaladaptervendorextension_enabled=true\n', g['overridden'])
             self.assertEqual([OVERRIDE, REMEMBERED_LINE], g['out'])
@@ -138,8 +142,8 @@ class Avx(unittest.TestCase):
 
     def test_different_fingerprint_polls_and_rewrites(self):
         for g in self.each(memory=FP + '-old'):
-            self.assertEqual(11, g['checks'])
-            self.assertEqual(10, g['sleeps'])
+            self.assertEqual(POLL_CHECKS, g['checks'])
+            self.assertEqual(POLL_SLEEPS, g['sleeps'])
             self.assertEqual([OVERRIDE, REMEMBERED_LINE], g['out'])
             self.assertEqual(FP + '\n', g['memory'])
 
@@ -151,25 +155,25 @@ class Avx(unittest.TestCase):
 
     def test_no_baseline_file_is_todays_behaviour(self):
         for g in self.each(fp=None):
-            self.assertEqual(11, g['checks'])
-            self.assertEqual(10, g['sleeps'])
+            self.assertEqual(POLL_CHECKS, g['checks'])
+            self.assertEqual(POLL_SLEEPS, g['sleeps'])
             self.assertEqual([OVERRIDE], g['out'])
             self.assertIsNone(g['memory'])
 
     def test_empty_fingerprint_is_todays_behaviour(self):
         for g in self.each(fp=''):
-            self.assertEqual(10, g['sleeps'])
+            self.assertEqual(POLL_SLEEPS, g['sleeps'])
             self.assertEqual([OVERRIDE], g['out'])
             self.assertIsNone(g['memory'])
 
     def test_memory_without_a_fingerprint_does_not_apply(self):
         for g in self.each(fp=None, memory=FP):
-            self.assertEqual(10, g['sleeps'])
+            self.assertEqual(POLL_SLEEPS, g['sleeps'])
             self.assertEqual([OVERRIDE], g['out'])
 
     def test_symlink_in_the_memory_place_is_not_followed(self):
         for g in self.each(symlink_memory=True):
-            self.assertEqual(10, g['sleeps'])
+            self.assertEqual(POLL_SLEEPS, g['sleeps'])
             self.assertEqual([OVERRIDE], g['out'])
             self.assertTrue(g['mem_is_link'])
             self.assertEqual('keep\n', g['victim'])

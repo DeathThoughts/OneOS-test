@@ -486,7 +486,9 @@ fi
 
         # Verify charge_watch & net_watch/apex_watch/watchdog_feeder contain rotation + throttles
         self.assertIn('sleep 180', ONEOS_SWITCH)
-        self.assertIn('if [ \\$n -le 18 ] || [ \\$((n % 5)) -eq 0 ]; then', ONEOS_SWITCH)
+        # The fork keeps its own net_watch loop (the APEX watch every 6th 10 s pass, owner's audit 2026-11-16,
+        # test-net-watch-apex.py) in place of upstream's `n -le 18 || n % 5` throttle.
+        self.assertIn('[ \\$apass -lt 6 ] || apass=0', ONEOS_SWITCH)
         self.assertIn('charge_watch.log.tmp', ONEOS_SWITCH)
         self.assertIn('net_watch.log" "$STAGE/apex_watch.log"', ONEOS_SWITCH)
         self.assertIn('262144', GUEST_PREPARE)
@@ -1635,7 +1637,8 @@ public class TestVendorSlice {
         self.assertIn('(long) start + (long) size', ur_src)
         self.assertIn('lastRecorderEventMs > 0L', ur_src)
         self.assertIn('RECHECK_LOCK', st_src)
-        self.assertIn('if (data != null && data.dataAvail() > 0)', cf_src)
+        # 0.5.63: the enforceInterface guard also skips the CFMS descriptor itself (`!DESC_CFMS.equals(descriptor) && ...`).
+        self.assertIn('data != null && data.dataAvail() > 0', cf_src)
         self.assertIn('reply.writeNoException()', cf_src)
 
 

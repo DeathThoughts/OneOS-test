@@ -142,7 +142,8 @@ class BringHostViewTest(unittest.TestCase):
         out = done.stdout
         self.assertEqual(3, done.returncode, out + done.stderr)
         view = f'{self.r}/stage/incoming/onui_data'
-        self.assertIn(f"@@REFUSED could not make One UI's data read only (mountinfo: {view} rw", out)
+        # 0.5.71 reworded the refusal (it still reads the view's flags from mountinfo, unmounts it and refuses when it is not ro).
+        self.assertIn(f"@@REFUSED could not make One UI's data read only (namespace table: {view} rw", out)
         self.assertNotIn('left=', out)
         self.assertNotIn('host=', out)
         self.assertNotIn('WRITABLE', out)

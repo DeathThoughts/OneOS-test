@@ -563,6 +563,73 @@ ONEUI95_FOLD8=0
 if [ "$ONEUI95_IMAGE" = 1 ] && case "${ONEOS_PROFILE:-}" in f8|f8u) true ;; *) false ;; esac && [ "${ONEOS_GUEST_FORM:-fold}" = fold ]; then
     ONEUI95_FOLD8=1
 fi
+# Experimental tester builds only (0.5.35-oneui8test1; root starts this pair only with ONEOS_A17_ON_A16=1):
+# a One UI image of Android 17 (SDK 37, One UI 9.5) on a phone still on One UI 8.0/8.5 (SDK 36). Read here,
+# before guest_props.sh add gives the session the image's Android version. The set's camera ABI patches carry
+# One UI 9.0's camera transaction codes, and One UI 8's cameraserver numbers ICameraService its own way: a
+# call would land on another method. So the camera is off in such a session (below: the image's Samsung
+# Camera hidden, the A series' camera not bound, the native camera client patches not bound; guest_props.sh
+# sets config.disable_cameraservice so the guest's CameraManager never connects to One UI's cameraserver).
+A17_ON_A16=0
+A16_CAMERA=0
+rm -f "$STAGE/a16_camera_on"
+# 0.5.51 (owner: ColorOS 17 for the S22s too): also another Android 17 image whose set brings the image's own
+# Android 17 modules for a One UI 8 phone (x9u-in-1105-a16: uprobestats_payload.img and the rest, the
+# connectivity library, One UI 8's camera codes). Other Android 17 images on Android 16 phones (OxygenOS 17 Pad
+# on the tablets) keep their own way, unchanged.
+if [ "$(getprop ro.build.version.sdk)" = 36 ] &&
+   { grep -q '^ro.build.version.oneui=' "$ROOTFS/system/build.prop" 2>/dev/null || [ -f "$STAGE/uprobestats_payload.img" ]; } &&
+   [ "$(sed -n 's/^ro.build.version.sdk=//p' "$ROOTFS/system/build.prop" 2>/dev/null | tail -n 1)" = 37 ]; then
+    A17_ON_A16=1
+    # 0.5.39: a set with framework_patched_oneui8.jar (patches/a16_camera.py: the same jar with One UI 8's
+    # camera codes, switcher/patches/host_camera_oneui8.txt, read on the S22 Ultra) turns the camera on:
+    # bound in place of framework_patched.jar, the image's Samsung Camera kept, config.disable_cameraservice
+    # not set (guest_props.sh reads $STAGE/a16_camera_on). ONEOS_A16_CAMERA=0 keeps it off.
+    # 0.5.45: One UI 8.5 (S23 FE 8a093c12, A35 5434447d) is Android 16 QPR2: its cameraserver takes One UI 9.0's
+    # CameraCompatibilityInfo where One UI 8 has the int, so the One UI 8 jar's calls failed there (a
+    # NullPointerException on every getCameraCharacteristics; Samsung's video call engine restarted ~2,000 times).
+    # framework_patched_oneui85.jar (host_camera_oneui85.txt) on such a phone; without it the camera stays off.
+    A16_OUI=$(getprop ro.build.version.oneui); case "$A16_OUI" in ''|*[!0-9]*) A16_OUI=0 ;; esac
+    A16_JAR=framework_patched_oneui8.jar; A16_NAME="One UI 8"
+    [ "$A16_OUI" -ge 80500 ] && A16_JAR=framework_patched_oneui85.jar && A16_NAME="One UI 8.5"
+    if [ -f "$STAGE/$A16_JAR" ] && [ "${ONEOS_A16_CAMERA:-1}" = 1 ] &&
+       awk -v j="$A16_JAR" '/^#/ { next } $2 == j { f = 1 } END { exit !f }' "$STAGE/guards.txt"; then
+        A16_CAMERA=1
+        CAM_FW=$A16_JAR
+        : > "$STAGE/a16_camera_on"
+        echo "Experimental One UI 9.5 on One UI 8 (SDK 36, One UI $A16_OUI): camera on, $A16_NAME's camera codes ($A16_JAR)"
+    else
+        echo "Experimental One UI 9.5 on One UI 8 (SDK 36, One UI $A16_OUI): camera off (no $A16_JAR in this set)"
+    fi
+fi
+# Nothing OS 5 on One UI 8 (pull request #416 by ItsJustJoshDev, set nothing-a-a16, the Galaxy S22 series): the
+# Asteroids image (Nothing's nt-telephony-common.jar) in an A17_ON_A16 session. Its own steps below run only then.
+NT_A16=0
+if [ "$A17_ON_A16" = 1 ] && { [ -f "$ROOTFS/system_ext/framework/nt-telephony-common.jar" ] ||
+       [ -f "$ROOTFS/system/system_ext/framework/nt-telephony-common.jar" ]; }; then
+    NT_A16=1
+    echo "Nothing OS 5 on One UI 8 (SDK 36): Samsung IMS without overlayfs, read-only ims-ext-common and qti-telephony-utils"
+fi
+# The boot splash (OneOSBootStatus) runs on One UI 8's runtime while the session's SDK prop says 37: it
+# draws the icon only when this marker is there (oneui8test13; its font map load aborts on Android 16).
+rm -f "$STAGE/data/oneos_a17_on_a16"
+[ "$A17_ON_A16" = 1 ] && mkdir -p "$STAGE/data" && : > "$STAGE/data/oneos_a17_on_a16"
+# The Galaxy Tab S9 FE (pull request #371): hardware-specific support (LCD brightness,
+# Exynos camera compat, Himax TDDI) runs only for TAB_S9_FE_HOST / ONEUI95_TAB_S9_FE.
+# Generic Galaxy Tab One UI 9.5 identity (device_category_tablet, tablet floating
+# features, HoneyBoard category reset) runs for every Galaxy Tab (TAB_HOST / ONEUI95_TAB).
+TAB_S9_FE_HOST=0
+case "${ONEOS_PROFILE:-}:$(getprop ro.product.model)" in
+    tab-s9-fe:*|tab-s9-fe-5g:*|*:SM-X51*) TAB_S9_FE_HOST=1 ;;
+esac
+ONEUI95_TAB_S9_FE=0
+[ "$ONEUI95_IMAGE" = 1 ] && [ "$TAB_S9_FE_HOST" = 1 ] && ONEUI95_TAB_S9_FE=1
+TAB_HOST=0
+case "${ONEOS_PROFILE:-}:$(getprop ro.product.model)" in
+    tab-*:*|*:SM-X*) TAB_HOST=1 ;;
+esac
+ONEUI95_TAB=0
+[ "$ONEUI95_IMAGE" = 1 ] && [ "$TAB_HOST" = 1 ] && ONEUI95_TAB=1
 # Signal bars in a guest without ColorOS's OplusSignalSmooth (run 43, Pixel):
 # Samsung's RIL sends the guest no signal strength indication and AOSP polls
 # only for opportunistic subscriptions, so both SIMs kept the all-invalid value
@@ -1509,12 +1576,81 @@ guest_root_mountpoint() {
 # jar fails enroll AND removal), and ONEOS_GUEST_BIOMETRICS is not 0. A guest that
 # lists One UI's prints without either guard would delete one from the phone when
 # "Delete" is tapped, so every other set declares nothing and keeps empty lists.
+BIO_OEM=0
 BIO_GUARD=0
 if [ "${ONEOS_GUEST_BIOMETRICS:-1}" = 1 ] &&
    { grep -q '^# biometric-remove guard' "$STAGE/guards.txt" 2>/dev/null ||
      head -n 1 "$STAGE/guards.txt" 2>/dev/null | grep -q '[ ,]biowrites[ ,]'; }; then
     BIO_GUARD=1
 fi
+# HyperOS: Xiaomi's signature permission allowlist for its own preinstalled apps outside /system (product/data-app).
+# Android refuses a platform-signed app that is not a system app every signature permission that no
+# <signature-permissions> file lists ("Signature permission ... not in signature permission allowlist"). Xiaomi keeps
+# those lists for its data-apps in mi_ext, which the image made for a Galaxy has empty, so HyperOS 4 Global refused
+# 50 grants at every boot (S26 Ultra, 2026-12-03): the wallpaper carousel closed at its first window ("permission
+# denied for window type 2009", INTERNAL_SYSTEM_WINDOW), and Clock, Screen Recorder and the media editor ran without
+# theirs. Only what those four ask for and were refused is listed; the apps must still carry the platform signature.
+# The file goes into the same read-only /system layer as the feature files below.
+hyperos_sigperms_into() { # <overlay top layer>
+    [ -f "$GUEST_SYSTEM_EXT/framework/miui-services.jar" ] || return 0
+    [ "${ONEOS_GUEST_MI_SIGPERMS:-1}" = 1 ] || return 0
+    mkdir -p "$1/etc/permissions" || return 1
+    {
+        echo '<?xml version="1.0" encoding="utf-8"?>'
+        echo '<permissions>'
+        sp_pkg=
+        while read -r sp_p sp_n; do
+            [ -n "$sp_n" ] || continue
+            if [ "$sp_p" != "$sp_pkg" ]; then
+                [ -z "$sp_pkg" ] || echo '    </signature-permissions>'
+                echo "    <signature-permissions package=\"$sp_p\">"
+                sp_pkg=$sp_p
+            fi
+            echo "        <permission name=\"android.permission.$sp_n\" />"
+        done <<'SIGPERMS'
+com.miui.android.fashiongallery INTERNAL_SYSTEM_WINDOW
+com.miui.android.fashiongallery MANAGE_ROLE_HOLDERS
+com.miui.android.fashiongallery WRITE_SETTINGS
+com.android.deskclock ACCESS_CACHE_FILESYSTEM
+com.android.deskclock BROADCAST_CLOSE_SYSTEM_DIALOGS
+com.android.deskclock DEVICE_POWER
+com.android.deskclock INTERACT_ACROSS_USERS
+com.android.deskclock INTERACT_ACROSS_USERS_FULL
+com.android.deskclock LAUNCH_MULTI_PANE_SETTINGS_DEEP_LINK
+com.android.deskclock MANAGE_NOTIFICATIONS
+com.android.deskclock MANAGE_USERS
+com.android.deskclock MOUNT_UNMOUNT_FILESYSTEMS
+com.android.deskclock READ_WALLPAPER_INTERNAL
+com.android.deskclock REQUEST_INSTALL_PACKAGES
+com.android.deskclock START_ACTIVITIES_FROM_BACKGROUND
+com.android.deskclock STATUS_BAR
+com.android.deskclock STATUS_BAR_SERVICE
+com.android.deskclock TURN_SCREEN_ON
+com.android.deskclock UPDATE_DEVICE_STATS
+com.android.deskclock WRITE_SECURE_SETTINGS
+com.android.deskclock WRITE_SETTINGS
+com.miui.screenrecorder SCHEDULE_EXACT_ALARM
+com.miui.screenrecorder SYSTEM_ALERT_WINDOW
+com.miui.screenrecorder WRITE_SETTINGS
+com.miui.mediaeditor ADD_TRUSTED_DISPLAY
+com.miui.mediaeditor CONTROL_DISPLAY_BRIGHTNESS
+com.miui.mediaeditor DEVICE_POWER
+com.miui.mediaeditor INTERACT_ACROSS_USERS
+com.miui.mediaeditor INTERNAL_SYSTEM_WINDOW
+com.miui.mediaeditor MANAGE_EXTERNAL_STORAGE
+com.miui.mediaeditor SYSTEM_ALERT_WINDOW
+com.miui.mediaeditor WRITE_MEDIA_STORAGE
+com.miui.mediaeditor WRITE_SECURE_SETTINGS
+com.miui.mediaeditor WRITE_SETTINGS
+SIGPERMS
+        [ -z "$sp_pkg" ] || echo '    </signature-permissions>'
+        echo '</permissions>'
+    } > "$1/etc/permissions/signature-permissions-oneos-mi-dataapps.xml" &&
+    chmod 755 "$1" "$1/etc" "$1/etc/permissions" &&
+    chmod 644 "$1/etc/permissions/signature-permissions-oneos-mi-dataapps.xml" &&
+    echo "HyperOS: signature permission allowlist for Xiaomi's data-apps (carousel, Clock, Screen Recorder, media editor; ONEOS_GUEST_MI_SIGPERMS=0: off)"
+    $BB chcon -R u:object_r:system_file:s0 "$1/etc" 2>/dev/null || true
+}
 bio_features_into() { # <overlay top layer>
     [ "$BIO_GUARD" = 1 ] || return 0
     mkdir -p "$1/etc/permissions" || return 1
@@ -1541,7 +1677,7 @@ elif [ -d "$SAMCAM_SRC" ] && [ "${ONEOS_GUEST_SAMSUNG_CAMERA:-1}" = 1 ]; then
         SOV="$STAGE/system_ov"
         mkdir -p "$SOV"
         mount | grep -q " $SOV " || $BB mount -t tmpfs -o size=4m,mode=755 tmpfs "$SOV"
-        rm -rf "$SOV/up" && mkdir -p "$SOV/up" && bio_features_into "$SOV/up"
+        rm -rf "$SOV/up" && mkdir -p "$SOV/up" && hyperos_sigperms_into "$SOV/up" && bio_features_into "$SOV/up"
         echo "Samsung Camera: overlay $(date +%T)"
         if samcam_mountpoints "$SOV/up" sys && guest_root_mountpoint "$SOV/up" &&
            $BB mount -t overlay overlay -o "ro,lowerdir=$SOV/up:$ROOTFS/system" "$ROOTFS/system"; then
@@ -1580,7 +1716,7 @@ if [ -f "$STAGE/data/oneos_root/enabled" ] && [ ! -d "$ROOTFS/system/xbin" ]; th
     $BB mount --make-private "$GRO" || exit 3
     mkdir -p "$GRO/up"
     guest_root_mountpoint "$GRO/up" || exit 3
-    bio_features_into "$GRO/up"
+    hyperos_sigperms_into "$GRO/up" && bio_features_into "$GRO/up"
     $BB chcon -R u:object_r:system_file:s0 "$GRO/up" 2>/dev/null || true
     if $BB mount -t overlay overlay -o "ro,lowerdir=$GRO/up:$ROOTFS/system" "$ROOTFS/system"; then
         echo 'Guest root: missing system/xbin supplied by a private read-only overlay'
@@ -1635,7 +1771,7 @@ if [ "$BIO_GUARD" = 1 ] && [ ! -e "$ROOTFS/system/etc/permissions/android.hardwa
         if [ -L "$BFO" ]; then echo 'ERROR: biometric features overlay is a symlink'; exit 3; fi
         mkdir -p "$BFO"
         mount | grep -q " $BFO " || $BB mount -t tmpfs -o size=1m,mode=755 tmpfs "$BFO"
-        if rm -rf "$BFO/up" && mkdir -p "$BFO/up" && bio_features_into "$BFO/up" &&
+        if rm -rf "$BFO/up" && mkdir -p "$BFO/up" && hyperos_sigperms_into "$BFO/up" && bio_features_into "$BFO/up" &&
            $BB mount -t overlay overlay -o "ro,lowerdir=$BFO/up:$ROOTFS/system" "$ROOTFS/system"; then
             echo "Biometric features: fingerprint and face declared in a private /system layer"
         elif [ "${ONEOS_MERGE_UP:-0}" = 1 ] && [ -d "$BFO/up/etc/permissions" ] && BFN=$(merge_up "$BFO/up" "$ROOTFS/system" "$STAGE/bio_features_merge"); then
@@ -2215,7 +2351,8 @@ if { [ -d /system_ext/apex ] && [ -d "$GUEST_SYSTEM_EXT" ]; } || [ $INJ = 1 ] ||
         # Samsung Camera's mount points are in the overlay's own layer, so the
         # read-only form takes it as well.
         if [ $SAMCAM = 1 ] && [ "${SAMCAM_BOUND:-0}" != 1 ]; then
-            if mount | grep -q " $GUEST_SYSTEM_EXT type overlay" && samcam_bind sysext "$GUEST_SYSTEM_EXT"; then SAMCAM_BOUND=1; else
+            if mount | grep -q " $GUEST_SYSTEM_EXT type overlay" && samcam_ro_dirs "$GUEST_SYSTEM_EXT" &&
+               samcam_bind sysext "$GUEST_SYSTEM_EXT"; then SAMCAM_BOUND=1; samcam_ro_apks "$GUEST_SYSTEM_EXT"; else
                 SAMCAM=0; echo "Samsung Camera in the guest: off (bind-mount onto $GUEST_SYSTEM_EXT failed)"
             fi
         fi
@@ -3854,7 +3991,9 @@ apm_variants() {
 MIUI_FW="$GUEST_SYSTEM_EXT/framework"
 # The software A2DP marker for guest_props.sh (see apm_a2dp): cleared here, written
 # again below by whichever system's policy copy takes the vendor's Bluetooth module.
-rm -f "$STAGE/guest_bt_sw"
+# With it the module marker and the Exynos AIDL A2DP-free policy copy (0.5.5x: written
+# below and by oneos_switch.sh), so none is left from an earlier session.
+rm -f "$STAGE/guest_bt_sw" "$STAGE/guest_bt_mod" "$STAGE/oneos_primary_a2dp_sw.xml" "$STAGE/exynos_a2dp_sw_xml"
 if [ -e "$MIUI_FW/miui-services.jar" ] || [ -L "$MIUI_FW/miui-services.jar" ]; then
     for j in miui-services apprecovery.proinstaller miui-wifi-service miui-telephony-common; do
         if [ -f "$STAGE/${j}_patched.jar" ] && [ -f "$MIUI_FW/$j.jar" ] && [ ! -L "$MIUI_FW/$j.jar" ]; then
@@ -7026,6 +7165,18 @@ if [ $FPO_JAR = 0 ] && [ "$ONEUI95_IMAGE" = 1 ] && [ -f "$guarded_services" ] &&
        grep -q -a 'Lcom/android/server/locksettings/OneOSGuestFp;'; then
     FPO_JAR=1
 fi
+# 0.5.71 (R2988, Galaxy S23 FE): only on a phone whose fingerprint HAL is AIDL. A HIDL-only sensor (Samsung's
+# ISehBiometricsFingerprint@3.0, reached through Android's HIDL-to-AIDL adapter) ignores the throwaway user: the
+# guest's session listed One UI's template, its start-up cleanup deleted it (One UI lost its fingerprint) and
+# system_server aborted in RemovalClient.onRemoved. Such a phone borrows One UI's prints with both removal guards
+# on, whatever ONEOS_GUEST_FP_OWN says. No answer from servicemanager counts as HIDL (the safe side).
+# The owner's Galaxy S23 (lineage-dm1q set) lists IFingerprint/default in its One UI HAL dump
+# (vendor.samsung.hardware.biometrics.fingerprint-service, AIDL), so its own-fingerprint chain is unaffected.
+if [ $FPO_JAR = 1 ] &&
+   ! /system/bin/service check android.hardware.biometrics.fingerprint.IFingerprint/default 2>/dev/null | grep -q ': found$'; then
+    FPO_JAR=0
+    echo "Guest biometrics: no AIDL fingerprint HAL (HIDL sensor): the guest borrows One UI's prints, never its own"
+fi
 if [ $FPO_JAR = 1 ] && [ "${ONEOS_GUEST_FP_OWN:-$FPO_DEF}" = 1 ]; then
     if [ ! -f "$FPO_FLAG" ] && [ ! -L "$FPO_FLAG" ]; then
         mkdir -p "$STAGE/data/system" && : > "$FPO_FLAG" && chown 1000:1000 "$FPO_FLAG" 2>/dev/null &&
@@ -7143,6 +7294,46 @@ if [ -f "$FPO_FLAG" ] && [ ! -L "$FPO_FLAG" ] && grep -q 'patches/hyperos_face_o
     echo "Guest biometrics: the guest enrols its own faces (throwaway secure user; ONEOS_GUEST_FACE_OWN=0: off)"
 elif [ ! -L "$FCO_FLAG" ]; then
     rm -f "$FCO_FLAG"
+fi
+# One UI 9.5: Samsung Camera's Voice control off once per guest. Its voice commands keep a microphone stream open while
+# the camera runs, and where the phone's audio HAL allows one stream on its main input (A36 12-03: AHAL "port id 11 has
+# already reached maximum allowed opened stream count: 1"), video recording then failed (AudioRecord -38, "Fail to prepare
+# media recorder"). Only an existing preferences file is changed, in place (the camera app keeps owning it); turned back
+# on in the camera, it stays on. ONEOS_GUEST_CAMERA_VOICE=1 leaves it alone.
+CAMP="$STAGE/data/user/0/com.sec.android.app.camera/shared_prefs/com.sec.android.app.camera_preferences.xml"
+CAMV="$STAGE/data/.oneos-camera-voice-off"
+# No component of either path may be a link (a guest could plant one to reach One UI's /data).
+if [ "$ONEUI95_IMAGE" = 1 ] && [ "${ONEOS_GUEST_CAMERA_VOICE:-0}" != 1 ] && [ ! -e "$CAMV" ] && [ ! -L "$CAMV" ] &&
+   [ ! -L "$STAGE/data/user" ] && [ ! -L "$STAGE/data/user/0" ] &&
+   [ ! -L "$STAGE/data/user/0/com.sec.android.app.camera" ] && [ ! -L "$STAGE/data/user/0/com.sec.android.app.camera/shared_prefs" ] &&
+   [ -f "$CAMP" ] && [ ! -L "$CAMP" ] && grep -q '</map>' "$CAMP"; then
+    camt="$STAGE/.oneos-camp.tmp"
+    if grep -q 'name="voice_control"' "$CAMP"; then
+        sed 's#<string name="voice_control">[^<]*</string>#<string name="voice_control">0</string>#' "$CAMP" > "$camt"
+    else
+        sed 's#</map>#    <string name="voice_control">0</string>\n</map>#' "$CAMP" > "$camt"
+    fi
+    if grep -q '<string name="voice_control">0</string>' "$camt" && grep -q '</map>' "$camt"; then
+        cat "$camt" > "$CAMP" && : > "$CAMV" && echo "One UI 9.5: Samsung Camera's Voice control off (video recording needs the microphone; once per guest)"
+    else
+        echo "!!! One UI 9.5: Samsung Camera's Voice control left as it is (preferences not in the expected form)"
+    fi
+    rm -f "$camt"
+fi
+# 0.5.56: Samsung Smart Switch has no use in a guest (owner: "always coming installed in guest OS ... Have to always
+# uninstall it"): its APK folder outlived an uninstall in the guest's /data/app and the package manager installed it
+# again at the next start. Removed before the guest boots; One UI's own copy is not touched.
+# ONEOS_GUEST_KEEP_SMART_SWITCH=1 keeps it.
+if [ "${ONEOS_GUEST_KEEP_SMART_SWITCH:-0}" != 1 ]; then
+    ssw=0
+    for d in "$STAGE"/data/app/*/com.sec.android.easyMover-* "$STAGE"/data/app/com.sec.android.easyMover-*; do
+        # The session folder (~~xyz==) as well as the APK folder: rm -rf through a link would reach One UI's /data/app.
+        [ -d "$d" ] && [ ! -L "$d" ] && [ ! -L "${d%/*}" ] || continue
+        rm -rf "$d" && ssw=$((ssw + 1))
+        # Its emptied session folder, never data/app itself (the second pattern's parent).
+        [ "${d%/*}" = "$STAGE/data/app" ] || rmdir "${d%/*}" 2>/dev/null
+    done
+    if [ $ssw -gt 0 ]; then echo "Smart Switch: removed from the guest ($ssw APK folder(s); ONEOS_GUEST_KEEP_SMART_SWITCH=1 keeps it)"; fi
 fi
 # Only a set whose services.jar refuses removals copies the lists (BIO_GUARD, set above where the feature
 # files are declared: upstream's removal guard or our biowrites guard): a guest that lists One UI's fingerprints
@@ -7979,6 +8170,18 @@ if [ "$GMS_WANT" = 1 ]; then
 fi
 seed_settings "$GSET" settings_global $ADB_SEED auto_time=0 auto_time_zone=0 $PROV_GLOBAL launcher_support_card_no_padding=1
 [ -z "$PROV_SECURE" ] || seed_settings "$STAGE/data/system/users/0/settings_secure.xml" settings_secure $PROV_SECURE
+if [ "${HOST_5G:-0}" = 1 ] && [ -n "${GUEST_SYSTEM_EXT:-}" ] && [ -f "$GUEST_SYSTEM_EXT/framework/oplus-telephony-common.jar" ]; then
+    seed_settings "$GSET" settings_global oplus_customize_5g_test_version=1
+    echo "Guest 5G UI: seeded oplus_customize_5g_test_version=1"
+fi
+# 0.5.56: One UI's Separate app sound left on in the guest (global multisound_state=1) is sent to the audio policy
+# at every audioserver start; at boot its Bluetooth output is not there yet and audioserver dies in
+# AudioPolicyManager::setMultiSoundEnabled (SIGSEGV), restarts, gets it again: black screen until a forced reset
+# (Galaxy S25, One UI 9.5 S26U image, report 3b195e10, 9 crashes in 90 s). Off at start; it can be switched on
+# again in the session once the headphones are connected. ONEOS_GUEST_KEEP_MULTISOUND=1 keeps it.
+if [ "${ONEOS_GUEST_KEEP_MULTISOUND:-0}" != 1 ] && grep -q 'name="multisound_state" value="1"' "$GSET" 2>/dev/null; then
+    seed_settings "$GSET" settings_global multisound_state=0
+fi
 # ColorOS: unlocking the lock screen with a face or a fingerprint is the Secure
 # switch oplus_customize_face_unlock_switch / oplus_customize_fingerprint_unlock_switch,
 # and SystemUI (FaceSwitchHelper, FingerSwitchHelper) takes only 1 as on; unset

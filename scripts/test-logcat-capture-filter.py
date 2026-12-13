@@ -21,12 +21,15 @@ LOGS = '/data/local/tmp/oneos_logs'
 
 ASSIGN = re.search(r'^LOGCAT_FILTER="(?:[^"\\]|\\.|\\\n)*"\nif \[ "\$\{ONEOS_LOG_FILTER:-1\}" = 0 \]; then LOGCAT_FILTER=""; fi\n',
                    SWITCH, re.M).group(0)
-CMD1 = re.search(r'^\s*"(logcat -b all [^"\n]*boot\.log[^"\n]*)" \\$', SWITCH, re.M).group(1)
+# The session's capture is the function of the generated logcat_capture.sh (an unquoted heredoc: `\$1` is the buffer
+# the script passes, `"$LOGS/boot.log"` is pasted in); it first runs on `all`, and again on the standard buffers when
+# the first exits with status 2. Cut out here as the words the capture's shell gets: the buffer filled in, the
+# stderr redirect and the quotes around the path left out.
+_CAP = re.search(r'^    /system/bin/(logcat -b "\\\$1" [^\n]*boot\.log[^\n]*?) 2>"\\\$err"$', SWITCH, re.M).group(1)
+CMD1 = _CAP.replace('"\\$1"', 'all').replace('"$LOGS/boot.log"', '$LOGS/boot.log')
 CMD2 = re.search(r'\$BB setsid (logcat -b all [^\n]*boot\.log[^\n]*?) </dev/null', SWITCH).group(1)
-# 0.5.28 (merged from upstream): the capture script's commands send their error to a file for the retry on the
-# standard buffers (and a third, the retry itself, uses the same variable); the words are compared without it.
-CMD1 = CMD1.replace(' 2>$STAGE/logcat_capture.err', '')
-RETRY = re.findall(r'"(logcat -b main,system,crash,events,radio [^"\n]*boot\.log[^"\n]*)"', SWITCH)
+# The retry on the standard buffers is the same function (the same variable) called with the other buffers.
+RETRY = re.findall(r'^\s*run_capture (main,system,crash,events,radio)$', SWITCH, re.M)
 
 PROTECTED = ['MediaProvider', 'StorageManager', 'ModernMediaScanner', 'OneOSMediaHold', 'AndroidRuntime',
              'ActivityManager', 'ActivityTaskManager', 'WindowManager', 'DEBUG', 'libc', 'SystemUi--Keyguard',
@@ -59,9 +62,10 @@ class Filter(unittest.TestCase):
         self.assertIn('$LOGCAT_FILTER', CMD1)
         self.assertIn('$LOGCAT_FILTER', CMD2)
         self.assertEqual(len(re.findall(r'^LOGCAT_FILTER="[A-Za-z]', SWITCH, re.M)), 1)
-        self.assertEqual(SWITCH.count('-r 32768 -n 24'), 3)
+        # The capture script's function and the guest-app mid-session command (the retry calls the function again).
+        self.assertEqual(SWITCH.count('-r 32768 -n 24'), 2)
         self.assertEqual(len(RETRY), 1)
-        self.assertIn('-n 24 $LOGCAT_FILTER 2>', RETRY[0])
+        self.assertIn('\nrun_capture all\n', SWITCH)
         for cmd in (CMD1, CMD2):
             self.assertTrue(cmd.endswith('-n 24 $LOGCAT_FILTER'), cmd)
 
@@ -83,10 +87,13 @@ class Filter(unittest.TestCase):
         self.assertNotIn('\n', render(CMD1))
 
     def test_return_pkill_pattern_still_matches(self):
-        m = re.search(r"pkill -f '(\^logcat \.\*/data/local/tmp/oneos_logs/boot\.log)'", RETURN)
+        # 0.5.28+: the pattern also takes the capture script's /system/bin/logcat and ends at the file name.
+        m = re.search(r"pkill -f '(\^\(/system/bin/\)\?logcat \.\*/data/local/tmp/oneos_logs/boot\[\.\]log\( \|\$\))'", RETURN)
         self.assertIsNotNone(m)
+        pattern = m.group(1)
         for cmd in (CMD1, CMD2):
-            self.assertTrue(re.search(m.group(1), render(cmd)), render(cmd))
+            self.assertTrue(re.search(pattern, render(cmd)), render(cmd))
+        self.assertTrue(re.search(pattern, '/system/bin/' + render(CMD1)))
 
     def test_knob_off_drops_the_specs(self):
         for cmd in (CMD1, CMD2):

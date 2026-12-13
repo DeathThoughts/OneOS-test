@@ -549,7 +549,8 @@ class BiometricGate(unittest.TestCase):
     def test_neither_guard_does_not_carry(self):
         self.assertEqual(bio_guard(NEITHER), '0')
         self.assertEqual(bio_guard(None), '0')
-        for name in ('hyper-f8u', 'lineage', 'pixel-f8u'):
+        # lineage left this list in 0.5.64: upstream's set carries the removal guard since then.
+        for name in ('hyper-f8u', 'pixel-f8u', 'oxygen16'):
             guards = (ROOT / f'app-android/packages/{name}.guards.txt').read_text()
             self.assertEqual(bio_guard(guards), '0', name)
 
@@ -562,7 +563,9 @@ class BiometricGate(unittest.TestCase):
         # The same variable in both places, and no second copy of the check that could drift.
         self.assertEqual(PREPARE.count("'^# biometric-remove guard'"), 1)
         self.assertEqual(PREPARE.count('BIO_GUARD=0\n'), 1)
-        self.assertNotIn('BIO_FEATURES', PREPARE)
+        # No second gate variable. ONEOS_GUEST_BIO_FEATURES (0.5.62) is another knob: it copies One UI's feature
+        # files for an image that declares none, and carries no enrollment list.
+        self.assertIsNone(re.search(r'(?<![A-Z_])BIO_FEATURES', PREPARE))
         feat = PREPARE.index('bio_features_into() {')
         self.assertIn('[ "$BIO_GUARD" = 1 ] || return 0', PREPARE[feat:feat + 120])
         # Exactly one carry block, gated by it, with the else branch that removes copied lists.

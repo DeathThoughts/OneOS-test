@@ -14,12 +14,44 @@ from pathlib import Path
 import os, shutil, subprocess, tempfile, unittest
 ROOT = Path(__file__).resolve().parents[1]
 SWITCH = (ROOT / 'switcher/assets/oneos_switch.sh').read_text()
-HEAD = 'NETFIX="$STAGE/data/local/tmp/net_fix.sh"\n$BB sh -c "'
-START = SWITCH.index(HEAD) + len(HEAD)
+# 0.5.71 put a log-rotation loop between NETFIX= and the string: the anchor is the string's own first line.
+HEAD = '$BB sh -c "\n    apass=0\n'
+START = SWITCH.index(HEAD) + len('$BB sh -c "')
+assert SWITCH.count(HEAD) == 1
 
 
 def dq_end(text, i):
-    """Index of the double quote that closes the string opened just before i."""
+    """Index of the double quote that closes the string opened just before i.
+
+    0.5.71 puts command substitutions with quotes of their own inside the activator's string
+    (`$([ "$HOST_TAB_S9_FE" = 1 ] && echo ' org.lineageos.setupwizard')`): the quotes inside `$( ... )`
+    do not close it, so those are skipped as the shell does (nested quotes, `\\x`, single quotes).
+    """
+    n = len(text)
+
+    def skip_cs(i):
+        # i is just after `$(`; returns the index after the matching `)`.
+        depth = 1
+        while i < n:
+            c = text[i]
+            if c == '\\':
+                i += 2
+                continue
+            if c == "'":
+                i = text.index("'", i + 1) + 1
+                continue
+            if c == '"':
+                i = dq_end(text, i + 1) + 1
+                continue
+            if c == '(':
+                depth += 1
+            elif c == ')':
+                depth -= 1
+                if depth == 0:
+                    return i + 1
+            i += 1
+        raise ValueError('unterminated $( in a double-quoted string')
+
     while True:
         c = text[i]
         if c == '\\':
@@ -27,6 +59,9 @@ def dq_end(text, i):
             continue
         if c == '"':
             return i
+        if text.startswith('$(', i) and not text.startswith('$((', i):
+            i = skip_cs(i + 2)
+            continue
         i += 1
 
 
@@ -45,7 +80,9 @@ exit 0
 echo "total 8"
 echo "-rw-r--r-- 1 root root 1234 Nov 16 12:00 com.android.x@1.decompressed.apex"
 ''',
-    'ip': 'exit 0\n',
+    # 0.5.71 pings only a gateway table 4242 has: give it one, so every pass
+    # in the first 18 pings it and logs the answer.
+    'ip': '[ "$*" = "route show table 4242" ] && echo "default via 192.168.1.1 dev wlan0"\nexit 0\n',
     'ping': 'exit 1\n',
 }
 # The apex_watch.log block as the old every-pass code wrote it for the fake

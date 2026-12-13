@@ -69,6 +69,9 @@ def unquote(block, stage, bb):
     """The outer shell's double quotes: its own $STAGE and $BB, then \\$ \\" \\\\ and \\`."""
     block = re.sub(r'(?<!\\)\$STAGE\b', stage, block)
     block = re.sub(r'(?<!\\)\$BB\b', bb, block)
+    # The switch's own uptime at the session header ('$SESSION_START_UPTIME', 0.5.5x): empty here, so the report
+    # falls back to the watcher's own count (`total`), which is what these tests assert.
+    block = re.sub(r'(?<!\\)\$SESSION_START_UPTIME\b', '', block)
     left = re.findall(r'(?<!\\)\$[A-Za-z_{(]', block)
     assert not left, left
     return re.sub(r'\\([$"\\`])', r'\1', block)
