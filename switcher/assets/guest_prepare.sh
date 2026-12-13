@@ -7006,10 +7006,149 @@ fi
 # template (guest_no_biometric_cleanup.py, guest_no_biometric_remove.py). Off by default since the A36 test (0.5.17):
 # its in-display sensor needs SystemUI's UDFPS events in the Samsung way ("onUdfpsUiEvent received during client:
 # null", 3 touches acquired, none matched). ONEOS_GUEST_BIOMETRICS=1: on.
+# Fork: brought from upstream 0.5.70 (the reader below was ported without it; owner's S23 LineageOS 24 test, 2026-12-13: the guest used One UI's fingerprints).
+# 0.5.56: the guest's own fingerprints (patches/guest_fp_own.py: a throwaway secure user, One UI's never touched), on
+# by default for a set whose services.jar carries it (guards.txt names the patch). ONEOS_GUEST_FP_OWN=0 turns it off:
+# the guest then borrows One UI's enrolments, as before. The flag lives in the guest's data, read by OneOSGuestFp.
+# 0.5.56 (owner, 12-01: "guest only ofcourse!!!!"): on every sensor, optical, ultrasonic and side-key alike, so the
+# fingerprint works in the guest the same way on every phone (proven on the A36's optical sensor; ultrasonic and
+# side-key untested). ONEOS_GUEST_FP_OWN=0 turns it off: the guest then borrows One UI's enrolments.
+# One UI 9.5 sets (oneui95, oneui95-f8): make-overlays.sh applies guest_fp_own.py to their services.jar too, but
+# their guards.txt was written before it named the patch, so the guest kept borrowing One UI's enrolments, which
+# its own screen lock (guest_local_lock) cannot use (owner 12-03: "fingerprint ... in guestOS on 9.5 like evoX").
+# For those, the services.jar bound above is checked for the helper class instead.
+FPO_FLAG="$STAGE/data/system/oneos_guest_fp_own"
+FPO_DEF=1
+FPO_JAR=0
+grep -q 'patches/guest_fp_own.py' "$STAGE/guards.txt" 2>/dev/null && FPO_JAR=1
+if [ $FPO_JAR = 0 ] && [ "$ONEUI95_IMAGE" = 1 ] && [ -f "$guarded_services" ] &&
+   $BB unzip -p "$guarded_services" classes.dex classes2.dex classes3.dex classes4.dex classes5.dex 2>/dev/null |
+       grep -q -a 'Lcom/android/server/locksettings/OneOSGuestFp;'; then
+    FPO_JAR=1
+fi
+if [ $FPO_JAR = 1 ] && [ "${ONEOS_GUEST_FP_OWN:-$FPO_DEF}" = 1 ]; then
+    if [ ! -f "$FPO_FLAG" ] && [ ! -L "$FPO_FLAG" ]; then
+        mkdir -p "$STAGE/data/system" && : > "$FPO_FLAG" && chown 1000:1000 "$FPO_FLAG" 2>/dev/null &&
+            chmod 644 "$FPO_FLAG" && $BB chcon u:object_r:system_data_file:s0 "$FPO_FLAG" 2>/dev/null
+        # First start with the guest's own fingerprints: the list it holds is One UI's, copied at earlier starts
+        # (names and ids of templates under One UI's user, not the throwaway one), so it goes; the guest enrols anew.
+        if [ -f "$FPO_FLAG" ]; then
+            fpo_old=$(ls "$STAGE"/data/system/users/0/settings_fingerprint*.xml 2>/dev/null | wc -l)
+            rm -f "$STAGE"/data/system/users/0/settings_fingerprint*.xml
+            [ "$fpo_old" -gt 0 ] && echo "Guest biometrics: One UI's borrowed fingerprint list removed ($fpo_old file(s)); add fingerprints in the guest"
+        fi
+    fi
+    # Samsung's biometric HALs run in One UI's mount namespace and store the throwaway user's data in
+    # /data/vendor_de/90/{facedata,fpdata}, which no one creates for a user One UI does not have: face-service failed
+    # setStorePath with ENOENT and FaceStartUserClient spun the BiometricScheduler ~1600 times a second (ColorOS, the
+    # S25 Ultra/S26 Ultra/S24 FE heat: ~17k FaceStartUserClient lines in 90 s; PR #456, Energobro). Made like
+    # One UI's own /data/vendor_de/0.
+    # PR #456 follow-up: never through a symlink.
+    if [ -d /data/vendor_de/0 ] && [ ! -L /data/vendor_de/90 ] && [ ! -L /data/vendor_de/90/facedata ] && [ ! -L /data/vendor_de/90/fpdata ] &&
+       { [ ! -d /data/vendor_de/90/facedata ] || [ ! -d /data/vendor_de/90/fpdata ]; }; then
+        mkdir -p /data/vendor_de/90/facedata /data/vendor_de/90/fpdata 2>/dev/null &&
+            chown 0:0 /data/vendor_de/90 && chmod 771 /data/vendor_de/90 &&
+            chown 1000:1000 /data/vendor_de/90/facedata /data/vendor_de/90/fpdata &&
+            chmod 700 /data/vendor_de/90/facedata /data/vendor_de/90/fpdata
+        $BB chcon u:object_r:vendor_data_file:s0 /data/vendor_de/90 2>/dev/null
+        $BB chcon u:object_r:face_vendor_data_file:s0 /data/vendor_de/90/facedata 2>/dev/null
+        $BB chcon u:object_r:fingerprint_vendor_data_file:s0 /data/vendor_de/90/fpdata 2>/dev/null
+        echo "Guest biometrics: /data/vendor_de/90 made for the throwaway user ($(ls -d /data/vendor_de/90/* 2>/dev/null | tr '\n' ' '))"
+    fi
+    # One set of throwaway-user biometrics per guest image. Samsung's HALs keep user 90's faces and prints in the same
+    # folders for every guest, and each template is tied to the secure state of the image that enrolled it. A36 12-07:
+    # ColorOS face unlock never compared a frame: the face HAL loads every template first, and the TA refused the one
+    # Pixel 18 had enrolled on 12-06 (sendTemplate faceId(1) -2023, initAuthenticate failed); moving it out and
+    # restarting the HAL, then enrolling again, made ColorOS's own face unlock work. So the last image's folders go to
+    # /data/local/oneos_bio/<image>/ and this image's come back (whole folders: one /data, owner, mode and label kept).
+    # The HALs keep their lists in memory, so they restart when anything moved. The sensor calibration
+    # (/data/vendor/biometrics/meta) is the phone's and stays. ONEOS_GUEST_BIO_PER_IMAGE=0 keeps one shared set.
+    BIO_IMG=$(sed -n 's/^  "image": "\([A-Za-z0-9._-]*\)",$/\1/p' "$STAGE/.oneos_stage" 2>/dev/null | head -n 1)
+    BIO_KEEP=/data/local/oneos_bio
+    if [ "${ONEOS_GUEST_BIO_PER_IMAGE:-1}" = 1 ] && [ -n "$BIO_IMG" ]; then
+        mkdir -p "$BIO_KEEP" && chmod 700 "$BIO_KEEP"
+        BIO_CUR=$(cat "$BIO_KEEP/current" 2>/dev/null)
+        # Fork: both names go into rm -rf and mv paths below; anything but an image id's characters (OneOS ids are
+        # [a-z0-9-]) leaves the sets where they are (BIO_CUR set to this image: neither branch below moves anything).
+        case "$BIO_CUR$BIO_IMG" in *[!A-Za-z0-9._-]*|*..*)
+            echo "!!! Guest biometrics: image name '$BIO_CUR' / '$BIO_IMG' not an image id; per-image sets left alone"
+            BIO_CUR=$BIO_IMG ;;
+        esac
+        BIO_MOVED=0
+        if [ -z "$BIO_CUR" ]; then
+            # First session with per-image sets: what is there now is taken as this image's.
+            echo "$BIO_IMG" > "$BIO_KEEP/current"
+            echo "Guest biometrics: user 90's faces and prints now kept per image (these count as $BIO_IMG's)"
+        elif [ "$BIO_CUR" != "$BIO_IMG" ]; then
+            BIO_OK=1
+            for slot in vendor_de/90/facedata vendor_de/90/fpdata vendor/biometrics/fp/User_90 vendor/biometrics/info/User_90; do
+                live=/data/$slot; name=$(echo "$slot" | tr '/' '_')
+                [ -L "$live" ] && { BIO_OK=0; echo "!!! Guest biometrics: $live is a link; per-image sets left alone"; break; }
+                if [ -d "$live" ]; then
+                    lab=$(ls -Zd "$live" 2>/dev/null | awk '{print $1}'); own=$(stat -c %u:%g "$live"); mode=$(stat -c %a "$live")
+                    mkdir -p "$BIO_KEEP/$BIO_CUR" && rm -rf "$BIO_KEEP/$BIO_CUR/$name" &&
+                        mv "$live" "$BIO_KEEP/$BIO_CUR/$name" || { BIO_OK=0; echo "!!! Guest biometrics: could not put away $live"; break; }
+                    if [ -d "$BIO_KEEP/$BIO_IMG/$name" ]; then
+                        mv "$BIO_KEEP/$BIO_IMG/$name" "$live"
+                    else
+                        mkdir "$live" && chown "$own" "$live" && chmod "$mode" "$live" && $BB chcon "$lab" "$live" 2>/dev/null
+                    fi
+                    [ -d "$live" ] || { BIO_OK=0; echo "!!! Guest biometrics: $live missing after the swap"; break; }
+                    BIO_MOVED=1
+                fi
+            done
+            if [ $BIO_OK = 1 ]; then
+                echo "$BIO_IMG" > "$BIO_KEEP/current"
+                echo "Guest biometrics: $BIO_CUR's faces and prints put away, $BIO_IMG's own in place"
+            fi
+        fi
+        if [ $BIO_MOVED = 1 ]; then
+            for svc in $(getprop | grep -E '^\[init\.svc_debug_pid\.[^]]*(face|finger|biometric)[^]]*\]: \[[0-9]+\]$' |
+                         sed 's/^\[init\.svc_debug_pid\.\([^]]*\)\]: \[\([0-9]*\)\]$/\1:\2/'); do
+                kill "${svc##*:}" 2>/dev/null && echo "Guest biometrics: ${svc%%:*} restarted (reads $BIO_IMG's lists)"
+            done
+        fi
+    fi
+    echo "Guest biometrics: the guest enrols its own fingerprints (throwaway secure user; ONEOS_GUEST_FP_OWN=0: One UI's)"
+elif [ ! -L "$FPO_FLAG" ]; then
+    rm -f "$FPO_FLAG"
+fi
+# The guest's own faces in the phone's face HAL, under the same throwaway secure user (patches/hyperos_face_own.py;
+# HyperOS 4 Global, whose face unlock is the framework's face service). Only with the fingerprint flag: the
+# enrolment's token is that user's. ONEOS_GUEST_FACE_OWN=0 turns it off (no face unlock in the guest then).
+FCO_FLAG="$STAGE/data/system/oneos_guest_face_own"
+if [ -f "$FPO_FLAG" ] && [ ! -L "$FPO_FLAG" ] && grep -q 'patches/hyperos_face_own.py' "$STAGE/guards.txt" 2>/dev/null &&
+   [ "${ONEOS_GUEST_FACE_OWN:-1}" = 1 ]; then
+    if [ ! -f "$FCO_FLAG" ] && [ ! -L "$FCO_FLAG" ]; then
+        : > "$FCO_FLAG" && chown 1000:1000 "$FCO_FLAG" 2>/dev/null &&
+            chmod 644 "$FCO_FLAG" && $BB chcon u:object_r:system_data_file:s0 "$FCO_FLAG" 2>/dev/null
+    fi
+    # Samsung's face HAL keeps a user's faces in /data/vendor_de/<user>/facedata and gives no session without that
+    # folder ("setStorePath: mStorePath(/data/vendor_de/90/facedata) ... No such file or directory", S26 Ultra
+    # 2026-12-03; the guest's system_server then died on the null session). vold makes it for Android users only,
+    # and the throwaway user is none: made here once, with user 0's owners, modes and labels. Nothing of user 0's
+    # is read or changed. (The fingerprint HAL makes its own User_90 folder.)
+    FCO_DIR=/data/vendor_de/90
+    if [ -d /data/vendor_de/0/facedata ] && [ ! -L /data/vendor_de/0 ] && [ ! -L /data/vendor_de/0/facedata ] &&
+       [ ! -L "$FCO_DIR" ] && [ ! -L "$FCO_DIR/facedata" ] && [ ! -d "$FCO_DIR/facedata" ]; then
+        mkdir -p "$FCO_DIR/facedata" &&
+            chown "$(stat -c '%u:%g' /data/vendor_de/0)" "$FCO_DIR" && chmod "$(stat -c '%a' /data/vendor_de/0)" "$FCO_DIR" &&
+            $BB chcon "$(stat -c '%C' /data/vendor_de/0)" "$FCO_DIR" &&
+            chown "$(stat -c '%u:%g' /data/vendor_de/0/facedata)" "$FCO_DIR/facedata" &&
+            chmod "$(stat -c '%a' /data/vendor_de/0/facedata)" "$FCO_DIR/facedata" &&
+            $BB chcon "$(stat -c '%C' /data/vendor_de/0/facedata)" "$FCO_DIR/facedata" &&
+            echo "Guest biometrics: $FCO_DIR/facedata made for the phone's face HAL (the guest's faces, apart from user 0's)" ||
+            echo "Guest biometrics: could not make $FCO_DIR/facedata; the face HAL will give the guest no session"
+    fi
+    echo "Guest biometrics: the guest enrols its own faces (throwaway secure user; ONEOS_GUEST_FACE_OWN=0: off)"
+elif [ ! -L "$FCO_FLAG" ]; then
+    rm -f "$FCO_FLAG"
+fi
 # Only a set whose services.jar refuses removals copies the lists (BIO_GUARD, set above where the feature
 # files are declared: upstream's removal guard or our biowrites guard): a guest that lists One UI's fingerprints
 # without one would delete one from the phone when "Delete" is tapped. Every other set keeps its empty lists
-# (the else below). The guest enrolls and removes nothing of its own: enrollment is One UI's only.
+# (the else below). With the guest's own fingerprints (FPO_FLAG above) the guest keeps its own list instead of
+# One UI's (owner, 2026-12-13, CLAUDE.md); without it, enrollment is One UI's only.
 if [ "$BIO_GUARD" = 1 ]; then
     # ColorOS can only use the biometrics the phone's TEE already holds. Enrolling
     # inside the guest needs a HardwareAuthToken the phone's HAL accepts, and the
