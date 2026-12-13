@@ -190,6 +190,16 @@ BUILDS = [
         "service.incremental.so": "308015cd20592c7bce245a816fb13e045336ef659c326b3107a3bc86c40328ff",
         "crashrecovery-aosp.capex": "cc082be9ba96bcf361c11f7e6d6f23cf2e2abff7f118c855c0f0590e6fdee6b6",
     }, [("vold", 0xdf7b, NAME), ("vold", 0x64aa4, TRY_START), ("service.incremental.so", 0x64480, NAME)]),
+    # Official LineageOS 24 dm1q nightly, 2026-12-10 (CP2A.260605.016).
+    # VoldNativeService::start loads the service name at 0xe002. The
+    # branch at 0x62b74 follows try_start's isDeclared call. Incremental's
+    # two lookups share 0x64481. RescueParty respects the two property checks
+    # in guest_start.sh, with enable_rescue taking precedence.
+    ("LineageOS 24.0 CP2A.260605.016 (dm1q, 2026-12-10)", {
+        "vold": "4a1b9cb59bc0784d9222469e5d576fcb13ca429be7122a5d25bf50f41e970d3e",
+        "service.incremental.so": "2f21b3c97be2edee00718e85048d80b583b1b31dd31a531bafd91d2d49cbeb27",
+        "crashrecovery-aosp.capex": "4c88ffb0e99343896f4c444c0d1a608bae2939c843634fbee964daafc831cfed",
+    }, [("vold", 0xe001, NAME), ("vold", 0x62b74, TRY_START), ("service.incremental.so", 0x64480, NAME)]),
     # HyperOS OS4.0 (Xiaomi lhasa, 2026-10): start() takes "vold" at 0xf3fd
     # (adrp 0xf000 + add 0x3fd at 0x6e8f4, the binary's only "\0vold\0"),
     # try_start's tbz w19, #0, +0xd4 is at 0x6e2d4, and service.incremental.so
