@@ -39,6 +39,9 @@ ALLOWED = {
     ('oneos_switch.sh', 'ONEOS_GUEST_KEEP_RENDER_INTENT'): _ENV_KNOB,
     ('oneos_switch.sh', 'ONEOS_GUEST_P18_AOD'): _ENV_KNOB,
     ('oneos_switch.sh', 'ONEOS_GUEST_STORE_STOP'): _ENV_KNOB,
+    # 0.5.51's guest shutdown with the screen off, read by the session watcher (a child of the switch too), as
+    # upstream reads it; test-guest-power-request.py sets it in the watcher's environment.
+    ('oneos_switch.sh', 'ONEOS_GUEST_SHUTDOWN_ASLEEP'): _ENV_KNOB,
 }
 
 # Stands in for an escaped `\$` in the unquoted text, so the generated script's own `$` can be told

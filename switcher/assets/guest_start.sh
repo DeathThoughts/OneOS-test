@@ -3340,11 +3340,22 @@ if [ -f /data/guest_audio.flag ]; then
             # no sound for most of the session). Once that is in the crash log: no DSP hotword for the Google app
             # in this guest (RECORD_AUDIO_HOTWORD ignore, kept in its app ops; SoundTriggerHelper then starts no
             # recognition) and the app stopped so it attaches again under that rule.
-            if [ ! -f /data/oneos_hotword_off.log ] && logcat -d -b crash 2>/dev/null | grep -q "(vts_load_sound_model+"; then
-                g=com.google.android.googlequicksearchbox
-                o=$(/system/bin/sh /data/oneos_genv.sh /system/bin/cmd appops set $g RECORD_AUDIO_HOTWORD ignore 2>&1 | tr -s " \n" " " | head -c 80)
-                /system/bin/sh /data/oneos_genv.sh /system/bin/am force-stop $g >/dev/null 2>&1
-                echo "$(date +%T) audio HAL died loading a voice wake-up model (vts_load_sound_model): Hey Google DSP hotword off for $g ($o)" | tee /data/oneos_hotword_off.log
+            # 0.5.47 (Galaxy A17 MediaTek dcea6a06, 0.5.46): the same on MediaTek. The Google model (115700 bytes)
+            # failed in mtk_load_sound_model (IOCTL VOW_SET_SPEAKER_MODEL ERR) and the audio HAL died right after,
+            # about every minute (22 audioserver deaths; Telegram stopped responding waiting for audio, then the
+            # guest system died). Its HAL leaves no tombstone, so the error line in the main log is the sign.
+            hw=""
+            if [ ! -f /data/oneos_hotword_off.log ]; then
+                if logcat -d -b crash 2>/dev/null | grep -q "(vts_load_sound_model+"; then hw=vts_load_sound_model
+                elif logcat -d -b main -s sound_trigger_hw_default:E 2>/dev/null | grep -q "VOW_SET_SPEAKER_MODEL ERR"; then hw=mtk_load_sound_model
+                fi
+            fi
+            if [ -n "$hw" ]; then
+                hotword_off "$hw"
+                # 0.5.63 (A34 MediaTek Pixel 18 a4c78f34): and from now on the 30 s re-check, which puts it off again
+                # when the assistant role or the voice interaction service comes back (17 more deaths there without it).
+                KALAMA_HW=1
+                echo "$(date +%T) audio HAL died loading a voice wake-up model ($hw): Hey Google DSP hotword off for $g ($o)" | tee /data/oneos_hotword_off.log
             fi
             # 0.4.60: no hand-over after registration. Every guest framework is not
             # Samsung, and Samsung audioserver killed it (Invalid usage 1005; 0.4.59
@@ -3844,7 +3855,8 @@ n=0
 while [ $n -lt 25 ] && [ -z "$(dumpsys --pid idmap 2>/dev/null | tr -dc 0-9)" ]; do
     n=$((n + 1)); sleep 0.2
 done
-echo "[Pivoted Root] idmap2d PID: $IDMAP_PID, servicemanager's idmap: $(dumpsys --pid idmap 2>/dev/null | tr -dc 0-9)"
+IDMAP_PID=$(dumpsys --pid idmap 2>/dev/null | tr -dc 0-9)
+echo "[Pivoted Root] idmap2d: the guest's, kept running (servicemanager's idmap: ${IDMAP_PID:-none yet}, $(readlink /proc/${IDMAP_PID:-0}/exe 2>/dev/null || echo 'exe unknown'))"
 echo "[Pivoted Root] time $($BB date +%T) artd"
 # The guest's own artd (guest_prepare.sh: whenever the guest's ART payload is mounted).
 # artd is lazy: it exits when nothing holds it, so it runs again 0.2 s later,
@@ -3928,6 +3940,7 @@ else
 fi
 
 echo "[Pivoted Root] time $($BB date +%T) keepers"
+case "$(getprop init.svc.zygote)" in running|restarting) setprop ctl.stop zygote 2>/dev/null || true; sleep 0.3 ;; esac
 echo "[Pivoted Root] Cleaning stale sockets..."
 rm -f /dev/socket/zygote /dev/socket/usap_pool_primary 2>/dev/null || true
 
@@ -5545,8 +5558,9 @@ if [ "$ONEOS_GUEST_ODREFRESH" = 1 ] && [ "$ONEOS_GUEST_JIT_ZYGOTE" != 1 ] && [ -
         rm -f "$ADC/oneos_prof"
     fi
     if [ -n "$PSUM" ]; then echo "[Pivoted Root] odrefresh: boot profiles: $PSUM ($PLOG)"; fi
+    # Appended: the log was emptied above and holds the rebuilt-profile lines by now.
     t0=$(date +%s)
-    nice -n 10 timeout 300 "$ODR" --compile > /data/odrefresh.log 2>&1; rc=$?
+    nice -n 10 timeout 300 "$ODR" --compile >> /data/odrefresh.log 2>&1; rc=$?
     # odrefresh takes the image's own primary boot image as usable and compiles only
     # the mainline extension on top of it, which dex2oat cannot load (OneOS's
     # framework.jar), and aborts in no time (thirteenth run: 0 files). Without a boot
@@ -6170,6 +6184,64 @@ if [ -n "$oneos_media_tmp" ]; then
     # it is sent once, so this only covers a path that forgot it.
     ( oneos_media_late; oneos_media_hold_done "oneos_media_late ended without releasing it" ) </dev/null &
 fi
+# OneOS: netd is already up with host sdk_full (36.0); now set sdk_full to match
+# the guest's ro.build.version.sdk so PackageManagerService does not abort on mismatch.
+_g_sdk_full=$(sed -n 's/^ro\.build\.version\.sdk_full=//p' /system/build.prop 2>/dev/null | tail -n 1)
+if [ -f /data/resetprop ] && [ -n "$_g_sdk_full" ] && [ "${_g_sdk_full%%.*}" = "$(getprop ro.build.version.sdk)" ] && [ "$_g_sdk_full" != "$(getprop ro.build.version.sdk_full)" ] && [ -x /data/resetprop ]; then
+    _h_sdk_full=$(getprop ro.build.version.sdk_full)
+    /data/resetprop -n ro.build.version.sdk_full "$_g_sdk_full" 2>/dev/null && echo "[Pivoted Root] sdk_full: $_h_sdk_full -> $_g_sdk_full (after netd)"
+fi
+rm -f /data/resetprop 2>/dev/null || true
+# Galaxy Tab A9 (gta9/gta9wifi, 800x1340 at 213 dpi = sw601dp): 240 dpi gives sw533dp in portrait
+# so SystemUI uses single-column Quick Settings and a centered lockscreen clock, plus MediaTek MT8781
+# vendor-maximum CPU/GPU clocks (no overclock) and conservative swap tuning. Vendor thermal policy remains active.
+case "${ONEOS_PROFILE:-}" in
+    gta9|gta9wifi)
+        # MT8781 is Mali-G57, not Adreno/kgsl. Do not force SkiaGL: upstream
+        # guest_props.sh also leaves Vulkan RenderEngine enabled for Mali.
+        echo 10 > /proc/sys/vm/swappiness 2>/dev/null || true
+        # CPU: raise the scaling ceiling to the vendor hardware maximum on every
+        # policy cluster (policy0 little 2.0 GHz, policy6 big 2.2 GHz).
+        # Leave the governor untouched: schedutil/sugov_ext scale with load and
+        # drop back at idle. Forcing "performance" would pin all cores at max
+        # permanently, burning power and heat for no gain at rest.
+        for _p in /sys/devices/system/cpu/cpufreq/policy*; do
+            _hw=$(cat "$_p/cpuinfo_max_freq" 2>/dev/null)
+            [ -n "$_hw" ] && echo "$_hw" > "$_p/scaling_max_freq" 2>/dev/null || true
+        done
+        # Mali-G57 max: 1100 MHz. Raise the devfreq ceiling to vendor maximum.
+        # The governor (simple_ondemand) stays in place and scales with GPU load.
+        if [ -r /sys/class/devfreq/13000000.mali/available_frequencies ]; then
+            _gmax=$(cat /sys/class/devfreq/13000000.mali/available_frequencies | tr ' ' '\n' | sort -n | tail -n 1)
+            [ -n "$_gmax" ] && echo "$_gmax" > /sys/class/devfreq/13000000.mali/max_freq 2>/dev/null || true
+        fi
+        # Samsung's vendor.samsung.hardware.hyper-service sets custom_boost_gpu_freq=37
+        # (GED level 37 = 390 MHz floor lock), pinning the Mali DVFS at idle speed
+        # even though the ceiling (custom_upbound_gpu_freq=0 = level 0 = 1100 MHz)
+        # is already open. Write 0 to remove the floor lock; simple_ondemand then
+        # scales freely from idle up to 1100 MHz based on actual GPU load.
+        echo 0 > /sys/kernel/ged/hal/custom_boost_gpu_freq 2>/dev/null || true
+        echo "[Pivoted Root] GTA9 perf: CPU ceiling -> vendor max (governor unchanged); Mali ceiling 1100 MHz; GED boost floor cleared"
+        # GTA9 maximum-performance mode: vendor-maximum only, no overclocking.
+        # Restore every cpufreq policy and Mali devfreq to its own cpuinfo/available maximum.
+        (
+            _i=0
+            while [ $_i -lt 60 ]; do
+                if [ "$(getprop sys.boot_completed)" = 1 ] && service check window 2>/dev/null | grep -q ": found"; then
+                    wm density 240 2>/dev/null && echo "[Pivoted Root] ${ONEOS_PROFILE} density set to 240 dpi" >> /data/takeover.log 2>&1
+                    break
+                fi
+                sleep 2; _i=$((_i + 1))
+            done
+        ) &
+        ;;
+esac
+
+# Bluetooth: rely on OneOS's MediaTek BQR/A2DP first-session recovery and A2DP
+# stream nudge above. Do not dispatch synthetic media keys or overwrite the user's
+# stream volume: the guest shell has no supported active-A2DP setter, and forcing
+# play/pause or volume=7 caused unwanted playback/volume reduction.
+
 echo "[Pivoted Root] time $($BB date +%T) zygote"
 echo "[Pivoted Root] Launching guest Zygote & SystemServer via zygote_exec..."
 if [ -f /data/oneos_root/enabled ]; then

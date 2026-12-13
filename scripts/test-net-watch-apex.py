@@ -80,7 +80,9 @@ exit 0
 echo "total 8"
 echo "-rw-r--r-- 1 root root 1234 Nov 16 12:00 com.android.x@1.decompressed.apex"
 ''',
-    'ip': 'exit 0\n',
+    # 0.5.71 pings only a gateway table 4242 has: give it one, so every pass
+    # in the first 18 pings it and logs the answer.
+    'ip': '[ "$*" = "route show table 4242" ] && echo "default via 192.168.1.1 dev wlan0"\nexit 0\n',
     'ping': 'exit 1\n',
 }
 # The apex_watch.log block as the old every-pass code wrote it for the fake

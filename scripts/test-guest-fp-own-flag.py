@@ -37,7 +37,9 @@ def writer_block():
 
 def host_paths_into(block):
     # Host paths stand after a space or '=' ("$STAGE/data/..." and "$STAGE"/data/... do not).
-    return re.sub(r'(?<=[\s=])/data/', '$HOSTDATA/', block)
+    block = re.sub(r'(?<=[\s=])/data/', '$HOSTDATA/', block)
+    # 0.5.71's HIDL guard (R2988) asks servicemanager for the AIDL fingerprint HAL: a stub answers instead.
+    return block.replace('/system/bin/service check', '"$FAKE_SERVICE" check')
 
 
 class GuestFpOwnFlagTest(unittest.TestCase):
@@ -60,6 +62,11 @@ class GuestFpOwnFlagTest(unittest.TestCase):
         bb.write_text('#!/bin/sh\nexit 0\n')
         bb.chmod(0o755)
         self.bb = bb
+        # servicemanager: the AIDL fingerprint HAL is listed (as on the owner's S23) unless FP_HAL=hidl.
+        service = base / 'service'
+        service.write_text('#!/bin/sh\n[ "$FP_HAL" = hidl ] || echo "Service $2: found"\n')
+        service.chmod(0o755)
+        self.service = service
         self.flag = self.stage / 'data/system/oneos_guest_fp_own'
 
     def tearDown(self):
@@ -75,7 +82,7 @@ class GuestFpOwnFlagTest(unittest.TestCase):
         env = {k: v for k, v in os.environ.items()
                if not k.startswith('ONEOS_GUEST_')}
         env.update({'STAGE': str(self.stage), 'BB': str(self.bb), 'HOSTDATA': str(self.host),
-                    'ONEUI95_IMAGE': '0', 'guarded_services': str(self.stage / 'services_patched.jar')})
+                    'ONEUI95_IMAGE': '0', 'FAKE_SERVICE': str(self.service), 'guarded_services': str(self.stage / 'services_patched.jar')})
         env.update(extra)
         result = subprocess.run(['sh', '-c', STUBS + self.block], env=env,
                                 capture_output=True, text=True)
@@ -129,6 +136,16 @@ class GuestFpOwnFlagTest(unittest.TestCase):
         self.run_block(ONEOS_GUEST_FP_OWN='0')
         self.assertFalse(self.flag.exists())
         self.assertEqual(2, len(list(users0.glob('settings_fingerprint*.xml'))))
+
+    def test_a_hidl_fingerprint_hal_borrows_one_uis_prints(self):
+        # 0.5.71 (R2988, S23 FE): no AIDL IFingerprint, so no flag and One UI's lists stay, whatever FP_OWN says.
+        self.guards(True)
+        users0 = self.borrowed_lists()
+        result = self.run_block(FP_HAL='hidl', ONEOS_GUEST_FP_OWN='1')
+        self.assertFalse(self.flag.exists())
+        self.assertEqual(2, len(list(users0.glob('settings_fingerprint*.xml'))))
+        self.assertFalse((self.host / 'vendor_de/90').exists())
+        self.assertIn('no AIDL fingerprint HAL (HIDL sensor)', result.stdout)
 
     def test_guards_without_the_patch_write_no_flag(self):
         self.guards(False)

@@ -871,6 +871,10 @@ if [ "$MODE" != inplace ]; then
     zz 10
     if [ -x /system/bin/sync ]; then sync; elif [ -n "$BB" ]; then "$BB" sync; fi
     [ -n "$BB" ] && "$BB" reboot -f
+    zz 5
+    echo "Return: no reboot took; the kernel's reboot (sysrq)"
+    echo s > /proc/sysrq-trigger 2>/dev/null; zz 2
+    echo b > /proc/sysrq-trigger 2>/dev/null
     exit 0
 fi
 
