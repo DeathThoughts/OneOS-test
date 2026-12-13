@@ -1869,6 +1869,29 @@ class StageScriptTest {
     }
 
     @Test
+    fun lineageStagesAndPassesLaunchChecksOnTheBaseGalaxyS23() = eachShell { fr ->
+        val profile = Profiles.S_8550
+        val image = Images.LINEAGE24
+        val set = PackageSets.LINEAGE
+        fr.props["ro.product.model"] = "SM-S911B"
+        fr.props["ro.product.device"] = "dm1q"
+        fr.props["ro.soc.model"] = "SM8550"
+        fr.writeProps()
+
+        val s = Stager(fr, profile, image.id)
+        refused(s.begin(setId = PackageSets.ID_INFINITYX), "is not the file set")
+        s.prepare()
+        val marker = StageMarker.parse(File(fr.stage, StageMarker.FILE_NAME).readText())
+        assertEquals(image.id, marker?.imageId)
+        assertEquals(set.id, marker?.setId)
+        val stagedFiles = ShaList.parse(File(fr.stage, "files.sha256").readText()).entries.keys
+        assertEquals((RootScript.SCRIPTS + set.names).toSet(), stagedFiles)
+        assertFalse(PackageSets.GMS_PAYLOAD in stagedFiles)
+        refused(s.launch(hideGms = "1"), "test root: every launch check passed")
+        refused(s.launch(), "test root: every launch check passed")
+    }
+
+    @Test
     fun popsicleStagesAndPassesLaunchChecksOnTheBaseGalaxyS23() = eachShell { fr ->
         val profile = Profiles.S_8550
         val image = Images.HYPEROS_POPSICLE
