@@ -12,6 +12,7 @@ reads guards.txt by its second field skips comment lines.
 import pathlib
 import re
 import subprocess
+import tempfile
 import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -44,10 +45,22 @@ class GuardsCommentLines(unittest.TestCase):
                                  capture_output=True, text=True, check=True).stdout
             self.assertEqual(out.strip(), pins[name], name)
 
-    def test_the_real_guards_has_a_comment_naming_the_jar(self):
-        # The shape that broke the switch stays covered by the test above.
-        self.assertTrue(any(l.split()[1:2] == ['services_patched.jar']
-                            for l in GUARDS.read_text().splitlines() if l.startswith('#')))
+    def test_a_comment_naming_the_jar_does_not_count_as_its_pin(self):
+        # The shape that broke the switch, now as a fixture: since 0.5.62 the real guards.txt (b00bdae) no longer
+        # carries a comment whose second word is a set file ("# r6 of services_patched.jar: ..." instead), so the
+        # old shape is written out here and run through the preflight's awk.
+        text = (ROOT / 'switcher/assets/oneos_switch.sh').read_text()
+        prog = next(p for p in awk_programs(text) if p.endswith('{print $1}'))
+        pin = '0123456789abcdef' * 4
+        with tempfile.TemporaryDirectory() as d:
+            g = pathlib.Path(d, 'guards.txt')
+            g.write_text('# services_patched.jar r6: patches/guest_media_mount_hold.py\n%s  services_patched.jar\n' % pin)
+            out = subprocess.run(['awk', '-v', 'n=services_patched.jar', prog, str(g)],
+                                 capture_output=True, text=True, check=True).stdout
+        self.assertEqual(out.strip(), pin)
+        # And the real file keeps the new shape.
+        self.assertFalse(any(l.split()[1:2] == ['services_patched.jar']
+                             for l in GUARDS.read_text().splitlines() if l.startswith('#')))
 
 
 if __name__ == '__main__':

@@ -33,7 +33,37 @@ ACT_RUN = '    $BB sh "$STAGE/tmp/ui_activator.sh" </dev/null >/data/local/tmp/u
 
 
 def dq_end(text, i):
-    """Index of the double quote that closes the string opened just before i."""
+    """Index of the double quote that closes the string opened just before i.
+
+    0.5.71 puts command substitutions with quotes of their own inside the activator's string
+    (`$([ "$HOST_TAB_S9_FE" = 1 ] && echo ' org.lineageos.setupwizard')`): the quotes inside `$( ... )`
+    do not close it, so those are skipped as the shell does (nested quotes, `\\x`, single quotes).
+    """
+    n = len(text)
+
+    def skip_cs(i):
+        # i is just after `$(`; returns the index after the matching `)`.
+        depth = 1
+        while i < n:
+            c = text[i]
+            if c == '\\':
+                i += 2
+                continue
+            if c == "'":
+                i = text.index("'", i + 1) + 1
+                continue
+            if c == '"':
+                i = dq_end(text, i + 1) + 1
+                continue
+            if c == '(':
+                depth += 1
+            elif c == ')':
+                depth -= 1
+                if depth == 0:
+                    return i + 1
+            i += 1
+        raise ValueError('unterminated $( in a double-quoted string')
+
     while True:
         c = text[i]
         if c == '\\':
@@ -41,6 +71,9 @@ def dq_end(text, i):
             continue
         if c == '"':
             return i
+        if text.startswith('$(', i) and not text.startswith('$((', i):
+            i = skip_cs(i + 2)
+            continue
         i += 1
 
 

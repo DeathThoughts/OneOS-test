@@ -439,7 +439,8 @@ class Wiring(unittest.TestCase):
         self.assertEqual(text.count(hold), 1)
         self.assertLess(text.index(line % 'guest_storage_guards'), text.index(hold))
         self.assertLess(text.index(line % 'guest_no_update_engine'), text.index(hold))
-        self.assertLess(text.index(hold), text.index('java -jar "$APKTOOL" b -q -o "$WORK/rebuilt.jar" "$WORK/services"'))
+        # 0.5.71 added -f to the services rebuild (a retry after a full dex leaves half-written dex files behind).
+        self.assertLess(text.index(hold), text.index('java -jar "$APKTOOL" b -f -q -o "$WORK/rebuilt.jar" "$WORK/services"'))
         self.assertLess(text.index(hold), text.index('cp "$WORK/services.jar" "$OUT/services_patched.jar"'))
         header = next(l for l in text.split('\n') if 'echo "# framework overlays built by' in l)
         self.assertRegex(header, r'\bksuappid and mediahold guards\b')

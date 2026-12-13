@@ -72,7 +72,9 @@ class IslandYTest(unittest.TestCase):
         self.assertEqual('disable --user 0 com.android.shell:OneOSIslandY\n', logs['gxo'])
 
     def test_no_host_cutout_turns_it_off(self):
-        self.assertIn('OneOSNtStatusBar|OneOSIslandY)', SWITCH)
+        # The list of overlays an earlier session's switch-off covers grew (OneOSIslandCenter, OneOSNtPowerKey,
+        # OneOSCutoutFill follow it), so OneOSIslandY is looked up as one of its alternatives, not as the last.
+        self.assertRegex(SWITCH, r'\n\s*OneOSCutout\|[A-Za-z|]*\|OneOSIslandY[|)]')
 
 
 if __name__ == '__main__':

@@ -28,9 +28,17 @@ SCRIPTS = [ROOT / 'switcher/assets/oneos_switch.sh', ROOT / 'switcher/assets/gue
 SPECIAL = {'PATH', 'HOME', 'RANDOM', 'PWD', 'IFS', 'OPTARG', 'OPTIND', 'PPID', 'LINENO', 'SECONDS'}
 
 # Escaped variables a generated block may read without assigning them, each with the reason.
-# Empty today: add an entry only for a real runtime environment variable the block inherits.
+# Add an entry only for a real runtime environment variable the block inherits.
+# 0.5.71's per-feature knobs are read as `\${ONEOS_GUEST_X:-default}` inside the UI Activator: nothing in
+# oneos_switch.sh assigns them, they come from the environment the switch was started with (session.env is sourced
+# with `set -a`, and a knob typed in front of the adb loop's command is exported to its children), and the
+# activator file runs as a child of the switch, so it inherits them.
+_ENV_KNOB = 'a developer knob from the environment oneos_switch.sh was started with; the activator inherits it'
 ALLOWED = {
-    # ('oneos_switch.sh', 'NAME'): 'why the generated script has it at run time',
+    ('oneos_switch.sh', 'ONEOS_GUEST_FACE_HAL_CAMERA'): _ENV_KNOB,
+    ('oneos_switch.sh', 'ONEOS_GUEST_KEEP_RENDER_INTENT'): _ENV_KNOB,
+    ('oneos_switch.sh', 'ONEOS_GUEST_P18_AOD'): _ENV_KNOB,
+    ('oneos_switch.sh', 'ONEOS_GUEST_STORE_STOP'): _ENV_KNOB,
 }
 
 # Stands in for an escaped `\$` in the unquoted text, so the generated script's own `$` can be told

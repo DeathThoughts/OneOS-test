@@ -119,7 +119,10 @@ class Mt6789BluetoothRecoveryTest(unittest.TestCase):
         self.assertIn('while [ $n -lt 45 ]', body)
         self.assertIn('sleep 8', body)
         self.assertIn('while [ $waited -lt 25 ]', body)
-        self.assertEqual(2, body.count('exit 0'))
+        # Two exits of the recovery itself (STARTED, exhausted), and since 0.5.65 a third that keeps every phone but the
+        # Galaxy Tab A9 (gta9, gta9wifi) from reaching the APM error=1 connect watch appended to the script.
+        self.assertEqual(3, body.count('exit 0'))
+        self.assertIn('case "${ONEOS_PROFILE:-}" in gta9|gta9wifi) ;; *) exit 0 ;; esac', body)
         self.assertIn('while [ $attempt -le 2 ]', body)
         self.assertIn('replacement A2DP session STARTED on attempt $attempt', body)
         self.assertIn('A2DP recovery exhausted after 2 attempts', body)

@@ -162,7 +162,8 @@ class EndCapture(unittest.TestCase):
 
     def test_source_place(self):
         # In the request branch, after the thermal/battery lines, right before its exec.
-        a = SOURCE.index('echo \\"\\$(date) guest requested \'\\$req\' after \\${total}s, returning to One UI\\"')
+        # The message reports \\${elapsed} (the time since the session header, suspend included) since 0.5.5x.
+        a = SOURCE.index('echo \\"\\$(date) guest requested \'\\$req\' after \\${elapsed}s, returning to One UI\\"')
         b = SOURCE.index(END_START)
         c = SOURCE.index(END_STOP, b)
         self.assertLess(a, b)

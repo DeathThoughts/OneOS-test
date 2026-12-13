@@ -21,7 +21,8 @@ ROOT = Path(__file__).resolve().parents[1]
 SWITCH = (ROOT / 'switcher/assets/oneos_switch.sh').read_text()
 
 START = '$BB sh -c "\n    echo \\$\\$ > /sys/fs/cgroup/cgroup.procs 2>/dev/null\n    F=$STAGE/diag_series.txt\n'
-END = '\n" </dev/null >/dev/null 2>&1 &\necho "Session sampler: '
+# The sampler is inside `if [ "${ONEOS_FULL_LOGS:-1}" = 1 ]` (Full session logs): that if's fi sits before the echo.
+END = '\n" </dev/null >/dev/null 2>&1 &\nfi\necho "Session sampler: '
 
 SHELLS = [s for s in ('sh', 'dash', 'busybox sh', 'mksh') if shutil.which(s.split()[0])]
 
