@@ -103,6 +103,23 @@ and Pixel.
   framework (miui-services.jar) is guarded and audited (`docs/hyperos.md`);
   it has not had a phone run yet.
 
+### Galaxy S23 (dm1q) LineageOS
+
+The port uses the [official LineageOS 24 nightly for dm1q](https://download.lineageos.org/devices/dm1q/builds)
+dated 2026-12-10. This is a full block OTA. Its `*.new.dat.br` files use
+transfer lists, so use the host-side extractor with Python 3.11 or newer and
+the Brotli module installed.
+
+```sh
+python3 scripts/extract-lineage-dm1q.py lineage-24.0-20261210-nightly-dm1q-signed.zip out/dm1q-images
+```
+
+The extractor checks the official archive size and SHA-256 before writing
+`system.img`, `system_ext.img` and `product.img`. These sparse files are
+inputs to the guest image build. OneOS continues to use One UI's kernel and
+vendor partitions for the session. The guest image and its guard overlays
+need their own pins before adding the build to the dm1q catalog.
+
 Whatever the system, the app shows a new image or build as untested until
 it has run on a named phone. Its first sessions run over adb with the owner
 watching.
