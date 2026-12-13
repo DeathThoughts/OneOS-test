@@ -141,7 +141,7 @@ def check_guest_build(path):
 def convert(mystic, partitions, name):
     command = [
         str(mystic / ".venv/bin/python"), "-u", str(ROOT / "scripts/mysticgsi-from-images.py"),
-        "--drop", "--type=hyperos", name, str(partitions), ",".join(PARTITIONS),
+        "--drop", "--no-debloat", "--type=hyperos", name, str(partitions), ",".join(PARTITIONS),
     ]
     last_line = ""
     with subprocess.Popen(command, stdout=subprocess.PIPE, text=True, errors="replace") as process:
@@ -219,6 +219,7 @@ def build(source, work):
             "device": "madrid",
             "android_sdk": 37,
             "hyperos_build": BUILD,
+            "debloat": False,
             "zip": {"name": ZIP_NAME, **file_pin(package)},
         })
         (staging / "inventory.json").write_text(json.dumps(metadata, indent=2) + "\n")
