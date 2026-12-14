@@ -1,0 +1,123 @@
+name: Publish Madrid no-debloat test release
+
+on:
+  push:
+    branches: [test/madrid-no-debloat-release]
+    paths: [.github/workflows/publish-madrid-no-debloat.yml]
+
+permissions:
+  actions: read
+  contents: write
+
+concurrency:
+  group: madrid-no-debloat-v1
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: github.repository == 'DeathThoughts/OneOS-test'
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RELEASE_TAG: madrid-no-debloat-v1
+      IMAGE_COMMIT: db344fe3db1b2e9e3d9aeb5b4e1c5227ea25638e
+      APK_COMMIT: 3233c2dae769ddcb0fc69c18fd1372558925bb16
+    steps:
+      - name: Verify and download the original build artifacts
+        shell: bash
+        run: |
+          set -euo pipefail
+          case "$GITHUB_REF" in
+            refs/heads/test/madrid-no-debloat-release) ;;
+            *) exit 1 ;;
+          esac
+          check_run() {
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$1" |
+              jq -e --arg sha "$2" '.head_sha == $sha and .conclusion == "success"' >/dev/null
+          }
+          check_artifact() {
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$1" |
+              jq -e --arg digest "$2" --argjson run "$3" '
+                .expired == false and .digest == $digest and .workflow_run.id == $run
+              ' >/dev/null
+          }
+          check_run 49172244156 "$IMAGE_COMMIT"
+          check_run 44848589063 "$APK_COMMIT"
+          check_artifact 16701142458 sha256:1eac7994b35131f7493dec10895ddf9d807b2ace21f53b586a4c73d389de4e4f 49172244156
+          check_artifact 16699539987 sha256:6fa5c61945b4d498de297e01da8397e4a5d1a679f1e006b83a7de79811d2745d 44848589063
+          gh run download 49172244156 -R "$GITHUB_REPOSITORY" -n madrid-system -D image
+          gh run download 44848589063 -R "$GITHUB_REPOSITORY" -n oneos-madrid-s23-debug -D apk
+          (
+            cd apk
+            sha256sum --strict --check OneOS-Madrid-S23-debug.apk.sha256
+          )
+          jq -e '.debloat == false and .device == "madrid" and .hyperos_build == "OS4.0.30.0.XEOCNXM"
+            and .zip.name == "OneOS_HyperOS4_Madrid.zip" and (.zip.sha256 | test("^[a-f0-9]{64}$"))' image/inventory.json
+          (
+            cd image
+            test "$(stat -c %s OneOS_HyperOS4_Madrid.zip)" = "$(jq -r '.zip.size' inventory.json)"
+            jq -r '.zip.sha256 + "  " + .zip.name' inventory.json | sha256sum --strict --check
+          )
+
+      - name: Split the verified ZIP and check reassembly
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir dist
+          zip=OneOS_HyperOS4_Madrid.zip
+          split --bytes=1900M --numeric-suffixes=1 --suffix-length=3 "image/$zip" "dist/$zip."
+          mv apk/OneOS-Madrid-S23-debug.apk dist/
+          (
+            cd dist
+            parts=("$zip".[0-9][0-9][0-9])
+            test "${#parts[@]}" -eq 4
+            hash=$(cat "${parts[@]}" | sha256sum | cut -d ' ' -f 1)
+            test "$hash" = "$(jq -r '.zip.sha256' ../image/inventory.json)"
+            sha256sum "${parts[@]}" OneOS-Madrid-S23-debug.apk > SHA256SUMS
+            printf '%s  %s\n' "$hash" "$zip" > Madrid-ZIP.sha256
+          )
+
+      - name: Upload, verify, and publish the experimental release
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat > release.md <<'NOTES'
+          Experimental OneOS guest for the base Galaxy S23 (dm1q). HyperOS 4 China OS4.0.30.0.XEOCNXM from Xiaomi 18 Pro Max (Madrid), built with MysticGSI debloat disabled. CI validated the ZIP and the APK build. Boot and Xiaomi Themes still need physical-device testing.
+
+          Download all four numbered ZIP parts, the matching OneOS debug APK, and the checksum files. In the download directory, verify and join the parts exactly as follows.
+
+          ```sh
+          sha256sum -c SHA256SUMS
+          cat OneOS_HyperOS4_Madrid.zip.00[1-4] > OneOS_HyperOS4_Madrid.zip
+          sha256sum -c Madrid-ZIP.sha256
+          ```
+
+          Import the joined ZIP through the HyperOS 4 Madrid trial in OneOS. The ZIP contains a system image of about 10.8 GB when unpacked.
+
+          Original OneOS by Fahad Ali Javed. Guest built using MysticGSI.
+          NOTES
+
+          release_json=$(gh release list -R "$GITHUB_REPOSITORY" --limit 100 --json tagName,isDraft)
+          if jq -e --arg tag "$RELEASE_TAG" 'any(.[]; .tagName == $tag and .isDraft == false)' <<< "$release_json" >/dev/null; then
+            echo "The release is already published: $RELEASE_TAG"
+            exit 0
+          fi
+          if ! jq -e --arg tag "$RELEASE_TAG" 'any(.[]; .tagName == $tag and .isDraft)' <<< "$release_json" >/dev/null; then
+            gh release create "$RELEASE_TAG" -R "$GITHUB_REPOSITORY" --target "$IMAGE_COMMIT" \
+              --draft --prerelease --title "HyperOS 4 Madrid · S23 · No debloat" --notes-file release.md
+          fi
+
+          gh release upload "$RELEASE_TAG" -R "$GITHUB_REPOSITORY" --clobber dist/*
+          release_id=$(gh api "repos/$GITHUB_REPOSITORY/releases" --paginate --jq ".[] | select(.tag_name == \"$RELEASE_TAG\") | .id")
+          gh api "repos/$GITHUB_REPOSITORY/releases/$release_id/assets" > assets.json
+          for path in dist/*; do
+            name=$(basename "$path")
+            digest=sha256:$(sha256sum "$path" | cut -d ' ' -f 1)
+            size=$(stat -c %s "$path")
+            jq -e --arg name "$name" --arg digest "$digest" --argjson size "$size" '
+              any(.[]; .name == $name and .state == "uploaded" and .size == $size and .digest == $digest)
+            ' assets.json >/dev/null
+          done
+          gh release edit "$RELEASE_TAG" -R "$GITHUB_REPOSITORY" --draft=false --prerelease --latest=false
+          gh release view "$RELEASE_TAG" -R "$GITHUB_REPOSITORY" --json isDraft,isPrerelease,url,assets
