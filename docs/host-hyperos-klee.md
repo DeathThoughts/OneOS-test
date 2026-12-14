@@ -1,8 +1,8 @@
 # HyperOS as the host: a feasibility study for the POCO X8 Pro (klee)
 
 Whether OneOS could run on a phone whose main system is HyperOS 3, not One UI.
-Read-only study from the owner's OneOS Probe report of 2026-12-14 (probe app
-0.5.71-fork.1, 29 tests, 25 ok). Nothing was run on the phone beyond that
+Read-only study from the owner's OneOS Probe reports of 2026-12-14 (probe app
+0.5.71-fork.1, 29 tests, 25 ok; then the phase-1 probe, 42 tests, 38 ok). Nothing was run on the phone beyond that
 probe, and no OneOS session has ever been tried on a non-Samsung host. Every
 statement about the phone comes from that report or is marked "to verify".
 Every statement about OneOS comes from reading the scripts and the app's
@@ -29,8 +29,9 @@ beyond the read-only probe is run on the phone.
 
 ## What was read from the phone
 
-From `summary.txt`, `props/getprop.txt`, `hal/*.txt`, `display/*`,
-`input/proc_bus_input_devices.txt`; personal values (serials, IMEI, device ids,
+From the first report's `summary.txt`, `props/getprop.txt`, `hal/*.txt`, `display/*`,
+`input/proc_bus_input_devices.txt` (taken before the phone's update to
+HyperOS 4, see "Phase 1 results"); personal values (serials, IMEI, device ids,
 account data) are redacted in the bundle and are not repeated here.
 
 | Fact | Value |
@@ -52,8 +53,9 @@ HALs (`hal/services.txt`, `hal/vendor_bin_hw.txt`, `init_svc.txt`): about 40
 `vendor.xiaomi` and 32 `vendor.mediatek` entries; AOSP keymint (default and
 strongbox on NXP), weaver (NXP), gatekeeper (`ro.hardware.gatekeeper=mitee`,
 service `vendor.gatekeeper_mitee`), secureclock, sharedsecret, fingerprint
-(`persist.vendor.sys.fp.vendor=goodix_fod`, `ro.hardware.fp.fod=true`, init
-service `mfp-daemon`), face, power (`mtkpower`), thermal (`mi_thermald`,
+(`persist.vendor.sys.fp.vendor=goodix_fod` but a `#jiiov` comment in the HAL's
+rc: the sensor vendor is not certain, see "Phase 1 results"; `ro.hardware.fp.fod=true`,
+init service `mfp-daemon`), face (`mifaced`), power (`mtkpower`), thermal (`mi_thermald`,
 `thermald`, `thermal-service.mediatek`), composer3 (init service
 `vendor.hwcomposer`), lights, vibrator, health, radio (`mtkfusionrild`, IMS
 slots), NFC from NXP and TMS.
@@ -87,6 +89,198 @@ would. Whether the spoof changes anything the guest or the scripts read
   display port map, `/sys/class/sec/tsp*`, a Samsung backlight path, the OneOS
   stage), so "not present" says the Samsung node does not exist, not that the
   phone has no backlight or touch.
+
+## Phase 1 results (2026-12-14)
+
+From the second OneOS Probe report (probe app 0.5.71-fork.1-probe, build 215,
+the 13 phase-1 `host.*` entries, run 2026-12-14). It ran 42 of 42 tests: 38
+ok, 4 not present (`input.ports`, `input.tsp`, `backlight.sysfs`,
+`storage.stage`, the four Samsung-only entries above). Nothing on the phone
+was changed and nothing was run beyond the probe; every value below is a read,
+not a trial. The redaction held: serials, `hwid` values, the panel serial and
+the ramoops address are `REMOVED` in `cmdline.txt` and none are repeated here.
+The entries that needed `ps` options worked: toybox `ps` accepted `-A -w -o`
+and the `LABEL`/`NAME`/`ARGS` fields (`process_labels.txt`).
+
+**The phone changed between the two reports.** The first report was HyperOS 3
+(Android 16, `OS3.0.309.0.WPJMIXM`, kernel 6.6.102, slot `_a`). The second
+shows `ro.build.fingerprint` `...klee:17/CP2A.260605.016/OS4.0.3.0.XPJMIXM`
+(Android 17, SDK 37, HyperOS 4), kernel `6.6.118-android15-8`
+(`cpu/uname.txt`), slot `_b` (`ro.boot.slot_suffix`), and the vendor still
+Android 15 (`ro.vendor.build.version.sdk=35`, `ro.vendor.build.fingerprint`
+`...klee:15/AP3A.240905.015.A2/OS4.0.3.0.XPJMI`). So the host was updated
+(the active slot flipped), and the vendor gap that "Guest images" 2 describes
+for a HyperOS 4 guest, Android 17 over an Android 15 vendor, is the host's own
+state today. Values quoted from the first report in this document (OS3.0.309,
+6.6.102, slot `_a`) are from before that update.
+
+### Partitions (`host/block_by_name.txt`, `host/mountinfo.txt`)
+
+A/B device. The by-name directory points at `sdc` partitions; the dynamic
+partitions are device-mapper devices in `/dev/block/mapper`, and the active
+ones are slot `_b`: `system_b`, `system_ext_b`, `product_b`, `vendor_b`,
+`odm_b`, `mi_ext_b`, `mi_product_b`, the `*_dlkm_b` set, plus `cust`.
+`system` is mounted from `dm-40` (erofs) and several overlays (`/product/*`,
+`/system/app`, `/system/framework`) are Xiaomi's `mi_ext`/`mi_product` layered
+over the stock partitions (mountinfo). `super` is the physical dynamic
+partition.
+
+| Partition (by-name) | What it likely is | Mounted by init (mountinfo) | Guard candidate |
+|---|---|---|---|
+| `frp` | factory reset protection (Samsung's guard targets `pdb`, so the name differs) | not seen mounted | yes |
+| `persist` | calibration and vendor data | `/mnt/vendor/persist`, ext4, rw | yes |
+| `protect1`, `protect2` | MediaTek modem/radio calibration | `/mnt/vendor/protect_f`, `protect_s`, ext4, rw | yes |
+| `nvram`, `nvdata`, `nvcfg` | MediaTek modem NV (IMEI, radio calibration, config) | `nvdata` and `nvcfg` mounted rw under `/mnt/vendor`; `nvram` raw | yes |
+| `seccfg` | MediaTek security config (bootloader lock state) | not mounted | yes |
+| `metadata` | Android metadata (encryption keys' metadata, OTA state) | `/metadata`, f2fs, rw | yes |
+| `misc` | boot control (BCB) | not mounted | yes |
+| `para`, `boot_para` | MediaTek boot parameters | not mounted | to decide |
+| `secinfo`, `proinfo`, `efuse`, `otp`, `sec1`, `md_sec` | device identity and fuses | not mounted | to decide, read-only in any case |
+| `userdata` | `/data` (via `dm-94`, f2fs) | `/data` | the stage lives here |
+| `super` | dynamic partitions | not mounted as such | read-only |
+| `oops`, `rescue`, `ffu`, `expdb`, `blackbox`, `flashinfo` | crash, rescue, update and debug areas | not mounted | to decide |
+
+The guard list for a klee host must cover at least `frp`, `persist`,
+`protect1`, `protect2`, `nvram`, `nvdata`, `nvcfg`, `seccfg`, `metadata` and
+`misc`. What each partition holds is a guess from its name and from the mount
+points; no partition was read. Which of them a guest can actually reach (the
+guest uses the host's `/dev` and its SELinux labels; whether the guest's
+mount namespace or policy blocks block-device writes) was not probed and
+stays open.
+
+### Kernel features (`host/kernel_features.txt`)
+
+| Feature | On klee |
+|---|---|
+| `/proc/filesystems` | `ext4`, `f2fs`, `erofs`, `fuse`, `overlay`, `incremental-fs`, `vfat`, `exfat` |
+| Kernel config (`CONFIG_IKCONFIG_PROC=y`) | set: `BLK_DEV_LOOP`, `BLK_DEV_DM`, `DM_VERITY`, `DM_DEFAULT_KEY`, `OVERLAY_FS`, `EROFS_FS`, `EXT4_FS`, `F2FS_FS`, `FUSE_FS`, `NET_NS`, `UTS_NS`, `MODULES`. **Not set: `USER_NS`, `PID_NS`** |
+| Loop | `max_loop=16`, `max_part=7`, 49 loop devices present, `/dev/loop-control` present |
+| Device mapper | `/dev/device-mapper` present, 57 dm devices |
+| Tools | `/system/bin/nsenter`, `unshare`, `losetup` |
+| Namespaces seen for the probe's process | `cgroup`, `mnt`, `net`, `time`, `uts` (no `pid`, no `user` entries) |
+
+What this means: overlayfs, erofs, loop and dm-verity, the pieces the staging
+needs, are there (open question 3: the kernel part is answered, the
+staging itself was not tried). The two missing options matter only if a script
+needs them. A grep of `switcher/assets/*.sh` and
+`app-android/app/src/full/assets/root/oneos_root.sh` for `unshare` finds only
+`unshare -m` (mount namespace: `oneos_switch.sh`, `guest_start.sh`,
+`guest_prepare.sh`, `oneos_root.sh`) and a comment in `guest_partitions.sh`; no
+`unshare -p`, `-U` or `--pid`/`--user`, and no `CLONE_NEW*` flag. `nsenter` is
+in `oneos_switch.sh`'s tool check and exists on klee; its calls were not
+re-audited one by one for a pid or user namespace. That `mnt`, `net` and `uts` namespaces exist was read from `/proc/self/ns`,
+not exercised.
+
+### Init: critical services and the zygote restart (`host/init_framework.txt`, `host/init_rc_services.txt`)
+
+- Services marked `critical` in the rc files read: `ueventd`, `servicemanager`,
+  `hwservicemanager`, `keystore2` (as read, `critical window=0`; not
+  interpreted here), `lmkd`, `mmd`, `charger`, and `zygote`.
+- `zygote` (`init.zygote64.rc`, `init.zygote32.rc`, and the HBT override in
+  `/system_ext/etc/init/init.hbt.rc`) has
+  `critical window=${zygote.critical_window.minute:-off} target=zygote-fatal`.
+  With the property unset the window is `off`, so by the rc text a zygote
+  restart is not a critical-service reboot to recovery. Whether the property
+  is set on this phone (a Xiaomi or MediaTek init script, `persist.*`, a
+  module) was not read; to verify on the phone.
+- zygote's `onrestart` list on klee: `vdc volume abort_fuse`,
+  `write /sys/power/state on`, the `zygote_kwl` wakelock, restart of
+  `audioserver`, `cameraserver`, `media`, `media.tuner` (only if running),
+  `netd`, `wificond`, and `vendor.ipacm` (a MIUI addition, "WIFI_BugFixUpstream").
+  `netd` itself restarts `zygote` and `zygote_secondary`; `surfaceflinger`
+  restarts `zygote` if running; `servicemanager` restarts `apexd`, `audioserver`,
+  `gatekeeperd` and the `main`, `hal` and `early_hal` classes. `vold` has
+  `reboot_on_failure reboot,vold-failed` (as on Samsung, per the comment in
+  `return_to_oneui.sh`).
+- A second, HBT, 32-bit zygote (`zygote_HBT`, `/system_ext/bin/hbt_translator`
+  running `app_process32`) is defined in `init.hbt.rc`; whether it runs here
+  was not read.
+
+Compared with the in-place return (`docs/inplace-return.md`,
+`return_to_oneui.sh`): the return restarts `cameraserver`, `media`,
+`mediaextractor`, `mediametrics`, `wificond`, `gnss_service`, `perfmond`,
+`media.tuner` (if running), `update_engine` and `netd` by hand, because
+`ctl.start zygote` skips zygote's `onrestart` list. The klee list matches
+that for `audioserver`, `cameraserver`, `media`, `media.tuner`, `netd`,
+`wificond` and `abort_fuse`. Differences: `vendor.ipacm` is new and no Samsung
+script restarts it; `perfmond` is Samsung's perf daemon and does not exist
+here (its role would be MediaTek's `mtkpower` and `fpsgo`, below). The return
+checks `servicemanager`, `hwservicemanager`, `keystore2`, `lmkd`, `vold` and
+`installd`; on klee `mmd` and `charger` are critical too, and the baseline
+would have to include them (to verify).
+
+Open question 2 (what a host framework stop does) is therefore narrowed, not
+answered: the default zygote critical window is off, so a zygote restart
+should not reboot to recovery by the init rules read. A property could set the
+window, HyperOS's own watchdog daemons were not read, and nothing was stopped.
+To verify on the phone, with the return's failsafe in place.
+
+### Biometric HALs (`host/biometric_hal.txt`, `host/process_labels.txt`)
+
+| HAL | What was read |
+|---|---|
+| Fingerprint | init service `mfp-daemon` (`/odm/bin/hw/mfp-daemon`, `init.mfp-daemon.aidl.rc`): class `late_start`, user `system`, groups `system drmrpc diag input uhid`, `seclabel u:r:hal_fingerprint_default:s0`, `capabilities SYS_NICE`, socket `fpsensor_socket`; serves `android.hardware.biometrics.fingerprint.IFingerprint/default` and `vendor.qti.hardware.fingerprint.IQfpExtendedFingerprint/default`. Running, label `hal_fingerprint_default` |
+| Face | init service `odm.miface` (`/odm/bin/hw/mifaced`, `miface.rc`): class `hal`, user `system`, disabled in the rc (started by the system). Running as `mifaced`, label `hal_miface_default`. A second definition `vendor.miface` points at `/vendor/bin/hw/mifaced` |
+
+The fingerprint sensor vendor is **not certain**. The rc file carries a
+`#jiiov` comment, while `persist.vendor.sys.fp.vendor` reads `goodix_fod`
+(`getprop.txt`); `ro.hardware.fp.fod=true` and `fod.location=low` say it is an
+under-display sensor, nothing more. Neither the comment nor the property was
+checked against the sensor, so this document does not name a vendor.
+
+### Performance and thermal nodes (`host/cpufreq.txt`, `host/devfreq.txt`, `host/mtk_perf_nodes.txt`, `host/thermal.txt`)
+
+| Node | Read |
+|---|---|
+| cpufreq | driver `mtk-cpufreq-hw`, governor `sugov_ext` (also available: `conservative`, `powersave`, `performance`, `schedutil`); three policies: `policy0` cpus 0-3, hardware max 2.2 GHz; `policy4` cpus 4-6, 3.2 GHz; `policy7` cpu 7, 3.4 GHz. `scaling_max_freq` was below the hardware max at probe time (1.2, 1.4 and 1.4 GHz): a ceiling is in place on the running host, set by something not read |
+| GPU devfreq | `13000000.mali`, governor `dummy` (GED drives the clock, not devfreq), `max_freq` 546 MHz; `mtk-dvfsrc-devfreq` with governor `userspace`; `112b0000.ufshci` `simple_ondemand` |
+| MediaTek nodes present | `/proc/perfmgr` (`fpsgo_lr_ioctl`, `perf_ioctl`, `xgff_ioctl`), `/sys/kernel/fpsgo` (`common`, `composer`, `fbt`, `fstb`, `minitop`, `xgf`), `/proc/gpufreqv2` (OPP tables, `fix_target_opp_index`, `limit_table`; mostly `root`-only), `/sys/kernel/ged` and `ged/hal` (many tunables; some owned by `system`), 13 `/proc/mtk_*` entries (`mtk_scheduler`, `mtk_mali`, `mtk_lpm`, ...) |
+| Power HAL | `vendor.mediatek.hardware.mtkpower-service.mediatek` (label `mtk_hal_power`) and `vendor.mediatek.hardware.mtkpower_applist-service.mediatek` (label `mtkpower_applist`), both running |
+| Thermal | many `thermal_zone*` and `cooling_device*` entries (`soc_max`, `battery`, `mtktsAP`, `vtskin*`, `consys`, GPU and APU coolers); `mi_thermald` per the earlier report |
+
+These are reads. Which node a guest session should touch to clear a host's
+limits (the analogue of One UI's `cpufreq_limit` and SSRM clears), whether any
+is writable and safe, and what restores it, was not tried. For CLAUDE.md's
+performance rules: HyperOS and ColorOS guests are the ones that matter most,
+and on this phone the lever is MediaTek's `mtkpower`/`fpsgo`/GED, not Samsung's
+HyPer. The probe saw a Zygisk module's `dex2oat64` bind-mounted over the ART
+APEX binary on the host (`mountinfo.txt`, `/adb/modules/zygisk_vector/...`);
+whether it affects odex compilation of the guest's patched files is to verify.
+
+### Display and backlight (`host/panel.txt`)
+
+- `/sys/class/backlight` exists but is empty, so `backlight.sysfs` being "not
+  present" was right.
+- Brightness is `/sys/class/leds/lcd-backlight` (`max_brightness` 16383; the
+  probe's value was 0 while the screen was off). There is also an
+  `aw21024_led` (an LED driver; not looked at further).
+- `/sys/class/drm`: `card0`, `card0-DSI-1`, `card0-DP-1`.
+- Xiaomi panel nodes under `/sys/class/mi_display/disp-DSI-0`: `backlight`,
+  `brightness_clone`, `doze_brightness`, `dynamic_fps`, `disp_param`,
+  `disp_count`, `dc_status`, `gir`, `idle`, `panel_info`, `wp_info`,
+  `factory_max_brightness`, `mipi_rw`, `led_i2c_reg`, `panel_event`, `sn_info`
+  and others. Several are `system`-writable. Some are identifiers (`sn_info`,
+  `panel_info`) and a session must never read them into a log. What
+  `disp_param` accepts was not read.
+- The composer is `android.hardware.graphics.composer@3.3-service`
+  (`hal_graphics_composer_default`), running.
+
+### Host state worth knowing
+
+- **A Zygisk implementation is loaded on the host.** `mountinfo.txt` shows a
+  module directory under `/adb/modules` (`zygisk_vector`) bind-mounted over
+  `dex2oat64`. This is host state like NeoZygisk on the owner's S23 (see
+  `docs/inplace-return.md`); what its daemon holds open was not probed.
+- **`zygote_next` runs, and it is stock.** `process_labels.txt` lists
+  `u:r:zygote_next:s0 zygote_next`; `init_rc_services.txt` defines
+  `zygote_next` in `/system/etc/init` (`--species android-native-app`,
+  `disabled`, so something starts it). It is the same native-app zygote that
+  `return_to_oneui.sh` restarts on One UI, not a module, so the return's
+  `zygote_next` step applies here as written.
+- **Last power-off reason.** `cmdline.txt` carries `aee_aed.poffreason=AP_WDT`
+  (an application-processor watchdog) and `aee_aed.pureason=reboot`. An
+  observation only; no cause was found and none is claimed. `kvm-arm.mode=protected`
+  and `arm64.nomte` are also on the command line.
 
 ## What OneOS assumes today
 
@@ -125,23 +319,25 @@ to verify" and needs phase 1.
 
 | Interface | Used by | What it does there | klee equivalent |
 |---|---|---|---|
-| `/sys/class/sec/tsp*` (`cmd`, `enabled`, `ear_detect_enable`, `input/event*`) | oneos_switch.sh, guest_start.sh, return_to_oneui.sh (15, 15, 13 lines) | turns the touch controller on and off with the display state, ear detect | none: the touch is `NVTCapacitiveTouchScreen` (Novatek, event5); its sysfs or procfs controls are unknown, to verify |
+| `/sys/class/sec/tsp*` (`cmd`, `enabled`, `ear_detect_enable`, `input/event*`) | oneos_switch.sh, guest_start.sh, return_to_oneui.sh (15, 15, 13 lines) | turns the touch controller on and off with the display state, ear detect | none: the touch is `NVTCapacitiveTouchScreen` (Novatek, event5); its sysfs or procfs controls were not probed (the phase-1 list has no touch entry), to verify |
 | `sec_touchscreen` / `sec_touchscreen2` in the display port map | guest_start.sh | maps the touch device to the display port | the probe's input device is `NVTCapacitiveTouchScreen`; the map file is unknown, to verify |
-| `/sys/class/lcd/panel/{screen_mode,local_hbm}` | oneos_switch.sh (12), return_to_oneui.sh, guest_prepare.sh, guest_props.sh | screen mode saved and restored; local high brightness mode keeper | unknown, to verify (`vendor.xiaomi.hardware.displayfeature_aidl` and the `displayfeature` init service are the Xiaomi side) |
-| `/sys/class/backlight`, Samsung brightness nodes | oneos_switch.sh, guest_start.sh, guest_prepare.sh | brightness bridge for the guest | `backlight.sysfs` was not present; the Profiles.kt MediaTek note already says the A07 had no `/sys/class/backlight` node. unknown, to verify (`ILights` is in the HAL list) |
-| `vendor.samsung.hardware.hyper-default` and `vendor.samsung.power-default` (restart to clear One UI's boost locks) | oneos_switch.sh, return_to_oneui.sh | restarts Samsung's HyPer and power HAL at the switch and return | `mtkpower-service.mediatek` (power), `mtkpower_applist`, `fpsgo`, `mi_thermald`, `mimd2`, `miperf2` run on klee; which hold votes from HyperOS's framework, and whether a restart is needed or safe, is to verify |
+| `/sys/class/lcd/panel/{screen_mode,local_hbm}` | oneos_switch.sh (12), return_to_oneui.sh, guest_prepare.sh, guest_props.sh | screen mode saved and restored; local high brightness mode keeper | no `lcd/panel` node; the Xiaomi side is `/sys/class/mi_display/disp-DSI-0` (`disp_param`, `dynamic_fps`, `doze_brightness`, `backlight`, ...) plus `vendor.xiaomi.hardware.displayfeature_aidl`. What `disp_param` holds and whether a screen mode must be saved and restored is to verify (nothing was written or run) |
+| `/sys/class/backlight`, Samsung brightness nodes | oneos_switch.sh, guest_start.sh, guest_prepare.sh | brightness bridge for the guest | read in phase 1: `/sys/class/backlight` is empty; brightness is `/sys/class/leds/lcd-backlight` (`max_brightness` 16383) and the Xiaomi `mi_display/disp-DSI-0/backlight`. Which one HyperOS's framework drives, and how a guest bridge should write it, is to verify (`ILights` is in the HAL list) |
+| `vendor.samsung.hardware.hyper-default` and `vendor.samsung.power-default` (restart to clear One UI's boost locks) | oneos_switch.sh, return_to_oneui.sh | restarts Samsung's HyPer and power HAL at the switch and return | `mtkpower-service.mediatek` (power), `mtkpower_applist`, `fpsgo`, `mi_thermald`, `mimd2`, `miperf2` run on klee; both power HAL services run (labels `mtk_hal_power`, `mtkpower_applist`; phase 1). Which hold votes from HyperOS's framework, and whether a restart is needed or safe, is to verify |
 | `ISehHyPer`, `vendor.samsung.hardware.*` (radio channel, bluetooth audio `ISehBluetoothAudioProviderFactory`) | guest_prepare.sh (17), oneos_switch.sh (15) | bridges and checks for Samsung's vendor interfaces | none apply; the radio is `mtkfusionrild` with `android.hardware.radio.*` slots and IMS slots, Bluetooth is `bluetooth-service-mediatek` (oneos_switch.sh already has an `_a2dp_mtk_aidl` branch) |
-| `/sys/class/input_booster/enable_event` | oneos_switch.sh, return_to_oneui.sh | switches Samsung's touch booster off in a session, restores it | unknown; the input devices carry `perfmgr` and `xiaomitouch` handlers, a MediaTek and a Xiaomi equivalent, to verify |
-| `cpufreq_limit/{cpufreq_max_limit,cpufreq_min_limit,over_limit}`, `/sys/kernel/gpu/gpu_max_clock`, `gpu_tmu` | oneos_switch.sh, return_to_oneui.sh, fold8_coloros.sh | clears One UI's SSRM CPU ceiling, heat cap, GPU clock limit | unknown; `/proc/perfmgr`, `/sys/devices/system/cpu/cpufreq/policyN/` and the Mali devfreq node are the likely places, to verify. Not a gate: `fold8_coloros.sh` skips when the nodes are not writable |
-| `persist.vendor.softdog`, `/dev/softdog`, `/dev/watchdog*` | oneos_switch.sh (24), guest_prepare.sh (16) | One UI's framework opens the watchdog; the session feeds or disables it | the MediaTek A-series note in oneos_switch.sh says `/dev/softdog` is `watchdog1` there; klee unknown, to verify |
-| FRP partition `pdb` ("pdb" guard) | guard list in `guards.txt`, checked by oneos_switch.sh and guest_prepare.sh | the guest may not write One UI's factory-reset-protection partition | the partition name and by-name path on klee are unknown, to verify (phase 1 by-name list) |
-| `/efs`, `/mnt/vendor/efs`, `sec_efs`, `/efs/FactoryApp/bsoh` | guest_prepare.sh, oneos_switch.sh | modem and IMS NV files, battery state of health | MediaTek keeps its modem NV in `nvram` (`vendor.mediatek.hardware.nvram-service`); the paths are unknown, to verify |
+| `/sys/class/input_booster/enable_event` | oneos_switch.sh, return_to_oneui.sh | switches Samsung's touch booster off in a session, restores it | no `input_booster` node was probed; the input devices carry `perfmgr` and `xiaomitouch` handlers (`/proc/perfmgr` has `perf_ioctl`, `fpsgo_lr_ioctl`, `xgff_ioctl`, the MediaTek side), to verify |
+| `cpufreq_limit/{cpufreq_max_limit,cpufreq_min_limit,over_limit}`, `/sys/kernel/gpu/gpu_max_clock`, `gpu_tmu` | oneos_switch.sh, return_to_oneui.sh, fold8_coloros.sh | clears One UI's SSRM CPU ceiling, heat cap, GPU clock limit | read in phase 1: three cpufreq policies (`mtk-cpufreq-hw`, `sugov_ext`; `scaling_max_freq` was below the hardware max on the running host), Mali devfreq `13000000.mali` with governor `dummy` (GED drives it; `/sys/kernel/ged/hal` has `system`-owned tunables), `/proc/perfmgr`, `/sys/kernel/fpsgo`, `/proc/gpufreqv2`. Which to write, and whether it sticks, is to verify. Not a gate: `fold8_coloros.sh` skips when the nodes are not writable |
+| `persist.vendor.softdog`, `/dev/softdog`, `/dev/watchdog*` | oneos_switch.sh (24), guest_prepare.sh (16) | One UI's framework opens the watchdog; the session feeds or disables it | the MediaTek A-series note in oneos_switch.sh says `/dev/softdog` is `watchdog1` there; klee not probed, to verify (its last boot logged `aee_aed.poffreason=AP_WDT`, an observation, no cause known) |
+| FRP partition `pdb` ("pdb" guard) | guard list in `guards.txt`, checked by oneos_switch.sh and guest_prepare.sh | the guest may not write One UI's factory-reset-protection partition | on klee the FRP partition is `frp` (`/dev/block/by-name/frp`, phase 1); the guard list needs its klee names, see "Phase 1 results". Not tried: whether a guest can reach it |
+| `/efs`, `/mnt/vendor/efs`, `sec_efs`, `/efs/FactoryApp/bsoh` | guest_prepare.sh, oneos_switch.sh | modem and IMS NV files, battery state of health | MediaTek modem NV is `nvram`, `nvdata`, `nvcfg`, `protect1`, `protect2` and `persist` (by-name list); `nvdata`, `nvcfg`, `persist`, `protect_f` and `protect_s` are mounted rw under `/mnt/vendor` (phase 1). What the guest's RIL path needs from them is to verify |
 | `com.sec.imsservice`, `libsec-ril`, `libsec-ril-patch.sh`, `ril.*` props | guest_prepare.sh, libsec-ril-patch.sh | Samsung IMS and RIL patching for the guest | not applicable; klee's IMS is MediaTek's (`mtkfusionrild`, `IRadioIms` slots). The Android 16 vendor's radio HAL set is on the list above |
 | Samsung Camera stack (`*.camera.samsung.so`, `scamera_sdk_util.jar`) | guest_prepare.sh | the Samsung Camera app runs in the guest | not applicable; the host camera is Xiaomi's (`camerahalserver`, `dynamiccameraserver`) and a HyperOS guest's own camera app is the natural fit, to verify |
-| Gatekeeper, keymint, weaver | the guards, `guest_prepare.sh` | One UI's credentials stay One UI's | present on klee (see the HAL list); `gatekeeper` is `mitee`, `weaver` is NXP. Same interfaces, different vendors, to verify |
+| Gatekeeper, keymint, weaver | the guards, `guest_prepare.sh` | One UI's credentials stay One UI's | present on klee (see the HAL list); `gatekeeper` is `mitee`, `weaver` is NXP. Same interfaces, different vendors, to verify. `keystore2` is a critical init service here (`critical window=0` as read) |
 | `ro.boot.hardware`, `ro.csc*`, `ro.config.sec*`, One UI version props | oneos_switch.sh, guest_props.sh, CompatEvaluator | profile and One UI version gates | `ro.boot.hardware` = `mt6899`; the One UI version has no counterpart: the host's "version" becomes HyperOS's `ro.build.version.incremental` and Android SDK |
-| Display composer by init service name | oneos_switch.sh (via the MediaTek profile) | found by name (`vendor.hwcomposer-3-1` on the A07) | `vendor.hwcomposer` on klee, composer3 in the HAL list |
-| `bootloader`/"Download Mode" recovery path | the app's warnings (screen lock) | the stated reason for removing the lock | Samsung's Download Mode does not exist here; the recovery path is Mi Flash/EDL, see "Safety" |
+| Fingerprint and face HAL (Samsung's `sec-biometrics-*` services, restarted by the return) | return_to_oneui.sh, the guest biometric scripts | the guest's HAL stays stopped/started around the session | klee: `mfp-daemon` (`hal_fingerprint_default`, serves `IFingerprint/default` and `IQfpExtendedFingerprint/default`, socket `fpsensor_socket`) and `mifaced` (`odm.miface`, `hal_miface_default`); sensor vendor not certain (phase 1). Whether a guest can share them is to verify |
+| zygote restart list and criticality (`zygote`'s `onrestart`, `perfmond`, `media.tuner`) | return_to_oneui.sh | restarts what One UI's zygote would have restarted | klee's zygote restarts `audioserver`, `cameraserver`, `media`, `media.tuner`, `netd`, `wificond`, `vendor.ipacm`; `critical window=${zygote.critical_window.minute:-off}`, off by default (phase 1; the property was not read). No `perfmond`. To verify on the phone |
+| Display composer by init service name | oneos_switch.sh (via the MediaTek profile) | found by name (`vendor.hwcomposer-3-1` on the A07) | `vendor.hwcomposer` on klee, composer3 in the HAL list; the running composer is `android.hardware.graphics.composer@3.3-service` (phase 1) |
+| `bootloader`/"Download Mode" recovery path | the app's warnings (screen lock) | the stated reason for removing the lock | Samsung's Download Mode does not exist here; the recovery path is Mi Flash/EDL, see "Safety". The by-name list shows `rescue`, `oops`, `ffu` partitions; what they do was not read |
 
 ### What carries over from the MediaTek Galaxies
 
@@ -197,7 +393,7 @@ and run them on the host's own HyperOS vendor.
 
 The gate to check first: the firmware or vendor each ROM requires. MediaTek
 Xiaomi ROMs usually name a stock HyperOS firmware version they need; it must
-match what the phone has (OS3.0.309.0.WPJMIXM, vendor SDK 35), otherwise the
+match what the phone has (OS4.0.3.0.XPJMIXM in the phase-1 report, OS3.0.309.0.WPJMIXM before its update; vendor SDK 35), otherwise the
 guest may not boot. A ROM that ships its own vendor and expects a matching
 firmware is the usual case for MediaTek devices and may simply not fit.
 
@@ -250,7 +446,12 @@ research item, not a plan.
 
 The OneOS Probe report: read only, 29 tests, nothing changed on the phone.
 
-### Phase 1: more read-only probe entries, before any code
+### Phase 1: more read-only probe entries, before any code (done 2026-12-14, results above)
+
+The 13 entries ran; "Phase 1 results" has the answers. Not covered by them: the
+touch controller's controls, the input port map, a data-path audit of the
+fingerprint HAL, `hal/vendor_etc_init.txt` read for who restarts what, and any
+trial. The plan as written:
 
 Additions to the probe list (`app-android/app/src/*/assets/probe/commands.list`,
 grammar in `ProbeList.kt`: `run <id> <timeout> <file> '<command>'`, only
@@ -316,7 +517,7 @@ place, with the failsafe tried deliberately. Order: stage and mount, start the
 guest's init pieces, display and touch, return; then the in-place return.
 
 Before any build: read the chosen ROM's firmware/vendor requirement against
-the phone's OS3.0.309.0.WPJMIXM and vendor SDK 35 (ranking item 1), and start
+the phone's OS4.0.3.0.XPJMIXM (OS3.0.309.0.WPJMIXM before its update) and vendor SDK 35 (ranking item 1), and start
 with AlphaDroid 16 (one level above the vendor) unless it fails that gate.
 
 What can go wrong: the ROM wants a different firmware or ships its own vendor
@@ -360,8 +561,8 @@ HyperOS host unchanged, with the host's system substituted for One UI.
   `services.jar` (gatekeeper, weaver, FRP `pdb`, apexd, app ids from 15000, no
   new users, no storage guards) are required before the first session. A guest
   that reached them could change the phone's lock or wipe keys.
-- **Biometrics.** The host's enrollments (the under-display Goodix fingerprint
-  through `mfp-daemon`, the face HAL) are never read, changed or removed. The
+- **Biometrics.** The host's enrollments (the under-display fingerprint, sensor
+  vendor not certain, through `mfp-daemon`, and the `mifaced` face HAL) are never read, changed or removed. The
   guest-own biometrics chain (`guest_fp_own.py`, `guest_face_own.py`, throwaway
   secure user 90) is a Samsung-host feature with its own conditions
   (`ONEOS_GUEST_FP_CHAIN`); it is not part of this study, and the blockers
@@ -413,17 +614,30 @@ part of phase 3's exit criteria.
    busybox and resetprop)? KernelSU 3.3.1 is at uapi 5; the paths the root
    script finds (`$ADB/ksu/bin/resetprop`) are to verify. A hard reboot loses
    root, so every session starts from a fresh temporary root and the return must
-   not depend on a root that a crash removes.
+   not depend on a root that a crash removes. Phase 1 did not answer this
+   (read-only); the probe itself ran under that root (`u:r:ksu:s0`, KernelSU
+   3.3.1), which says only that the probe's reads worked.
 2. What does HyperOS's own watchdog (`jxnosfastswitch`, `hypsys_system`,
    `MiuiInit`, `ProcessManager`, the memory/`swap` services) do when the host's
    `system_server` stops for the guest? On One UI the framework stop is the
    core of the takeover. Whether HyperOS's init restarts it, kills the session,
-   or reboots (rescue party) is the first thing to find out, and is not in the
-   probe.
-3. Does the kernel (6.6.102) take the staging (loop devices, dm-verity, overlay
-   or the bind mounts the S23's `android12-5.10` fallback uses)?
+   or reboots (rescue party) is the first thing to find out. Phase 1 narrowed
+   it: zygote's critical window is off by default and its onrestart list is
+   read (see "Phase 1 results"), so by init's rules a zygote restart should not
+   reboot. Still open: whether a property sets the window, what HyperOS's
+   watchdog daemons do, and whether the temporary root survives a framework
+   stop. Nothing was stopped on the phone.
+3. Does the kernel (6.6.102 in the first report, 6.6.118 in phase 1) take the
+   staging (loop devices, dm-verity, overlay or the bind mounts the S23's
+   `android12-5.10` fallback uses)? Phase 1 answered what the kernel offers:
+   overlay, erofs, ext4, f2fs, loop, dm and dm-verity are there, `USER_NS` and
+   `PID_NS` are not, and OneOS's scripts use only `unshare -m`. The staging
+   itself was not tried.
 4. FRP and persistent partition names, by-name list, `nvram` and modem NV
-   handling (phase 1).
+   handling: answered by name in phase 1 (`frp`, `persist`, `protect1/2`,
+   `nvram`, `nvdata`, `nvcfg`, `seccfg`, `metadata`, `misc`). Open: which of them a
+   guest can reach (the probe did not test device access), and what each holds
+   beyond the name.
 5. Which of the guest's Xiaomi services act on the host's shared daemons
    (netd, vold, installd, MiuiInit, the Xiaomi radio ext) and what the guards
    must stop (ranking item 2, stock HyperOS; an AOSP guest has no such services).
@@ -436,7 +650,15 @@ part of phase 3's exit criteria.
    is what a first phase should settle for.
 9. The aggregator's AOSP ROM listings (Infinity X 4.1, AlphaDroid 16): are
    they real, current and what do they ship? Unverified.
-10. Is a locked, temporarily rooted phone a supportable target at all, if a
+10. New from phase 1: the host moved from HyperOS 3 to HyperOS 4 (Android 17
+    over the Android 15 vendor) between the two reports. Does a host update
+    change anything a profile or a guard list keys on (slot, partition names,
+    init rc contents)? The by-name list and rc files above are from the
+    updated phone; the first report's props are from before.
+11. Which fingerprint sensor vendor the phone has (rc comment `#jiiov`, prop
+    `goodix_fod`), and whether a guest could share `mfp-daemon` safely. Not
+    needed before a first AOSP guest, which runs without biometrics.
+12. Is a locked, temporarily rooted phone a supportable target at all, if a
     support request means "factory reset"? The owner's call; the compat gate
     and the app's warnings must say it plainly before any switch is offered.
 
