@@ -19,7 +19,9 @@ ROM). Stock HyperOS for klee is the second choice and needs no bridge either.
 What is large is the host side: every script
 that stops, guards and restarts the host system was written for One UI, and a
 locked bootloader leaves no way to flash back from a mistake. The work is gated
-on one more round of read-only probe entries (phase 1) before any code.
+on one more round of read-only probe entries (phase 1), which is done. The next
+gate is the phone owner's agreement, then phase 2 (the host-family abstraction
+in code, no change on Samsung); nothing on the phone is stopped before that.
 
 **Whose phone this is.** The POCO X8 Pro belongs to a friend of the owner, not
 to the owner. Every risk in the Safety section below (a locked bootloader with
@@ -44,7 +46,7 @@ account data) are redacted in the bundle and are not repeated here.
 | Vendor | Android 15 (SDK 35): `ro.vendor.build.fingerprint` is `...klee:15/AP3A.240905.015.A2/OS3.0.309.0.WPJMIXM...`; Treble on, dynamic partitions on, slot `_a` |
 | Kernel | 6.6.102-android15-8 |
 | Bootloader | locked (`ro.boot.flash.locked=1`), verified boot green |
-| Root | a temporary root (the owner's tool) giving KernelSU 3.3.1, su context `u:r:ksu:s0`, SELinux enforcing. A framework restart keeps it; a hard reboot loses it |
+| Root | a temporary root (the owner's tool) giving KernelSU 3.3.1, su context `u:r:ksu:s0`, SELinux enforcing. A framework restart (soft reboot) keeps it, as the phone's owner reports from routine module use (not a OneOS test); a hard reboot loses it |
 | Display | one internal panel, 1268 x 2756, 60/30/90/120 Hz, HWC display 0, no cover screen, not foldable |
 | Input | `NVTCapacitiveTouchScreen` (event5), `mtk-pmic-keys`, `uinput-xiaomi`, `awinic_haptic`, jack nodes; handlers include `xiaomitouch` and `perfmgr` |
 | Free space | 409 GB on /data (the probe's check wants about 22.1 GB) |
@@ -212,8 +214,13 @@ would have to include them (to verify).
 Open question 2 (what a host framework stop does) is therefore narrowed, not
 answered: the default zygote critical window is off, so a zygote restart
 should not reboot to recovery by the init rules read. A property could set the
-window, HyperOS's own watchdog daemons were not read, and nothing was stopped.
-To verify on the phone, with the return's failsafe in place.
+window. The phone's owner also reports that a framework restart (a soft reboot,
+which he does routinely for modules) does not reboot the phone or end in
+recovery, which fits the window being off. That is his report from routine use,
+not a OneOS test; OneOS has not stopped the framework on klee. Still open: a
+long stop with the host's `system_server` down for minutes, since HyperOS's
+watchdog daemons were not read. To verify on the phone, with the return's
+failsafe in place.
 
 ### Biometric HALs (`host/biometric_hal.txt`, `host/process_labels.txt`)
 
@@ -614,7 +621,13 @@ part of phase 3's exit criteria.
    busybox and resetprop)? KernelSU 3.3.1 is at uapi 5; the paths the root
    script finds (`$ADB/ksu/bin/resetprop`) are to verify. A hard reboot loses
    root, so every session starts from a fresh temporary root and the return must
-   not depend on a root that a crash removes. Phase 1 did not answer this
+   not depend on a root that a crash removes. The phone's owner reports that
+   the temporary root survives a soft reboot (framework restart), which he does
+   routinely for modules and which does not hard reboot the phone (his report,
+   not a OneOS test). OneOS's own stop is longer, though: the host framework
+   stays down for the whole guest session, not seconds, so whether root and
+   HyperOS's watchdogs tolerate that is still to verify in the first session.
+   Phase 1 did not answer this
    (read-only); the probe itself ran under that root (`u:r:ksu:s0`, KernelSU
    3.3.1), which says only that the probe's reads worked.
 2. What does HyperOS's own watchdog (`jxnosfastswitch`, `hypsys_system`,
@@ -624,9 +637,11 @@ part of phase 3's exit criteria.
    or reboots (rescue party) is the first thing to find out. Phase 1 narrowed
    it: zygote's critical window is off by default and its onrestart list is
    read (see "Phase 1 results"), so by init's rules a zygote restart should not
-   reboot. Still open: whether a property sets the window, what HyperOS's
-   watchdog daemons do, and whether the temporary root survives a framework
-   stop. Nothing was stopped on the phone.
+   reboot. The phone's owner adds (2026-12-14, his routine use, not a OneOS
+   test) that a framework restart (soft reboot) does not reboot the phone or
+   end in recovery. Still open: whether a property sets the window, and what
+   HyperOS's watchdog daemons do when `system_server` stays down for minutes
+   rather than seconds. OneOS has not stopped the framework on klee.
 3. Does the kernel (6.6.102 in the first report, 6.6.118 in phase 1) take the
    staging (loop devices, dm-verity, overlay or the bind mounts the S23's
    `android12-5.10` fallback uses)? Phase 1 answered what the kernel offers:
@@ -668,7 +683,7 @@ Only read: the probe report (the numbers above), the OneOS scripts and model
 code named here, the existing docs. Never tried on a phone: any OneOS step on
 klee or on any non-Samsung host, any HyperOS guest on klee, any of the three
 image candidates (none were downloaded), whether the host's root survives a
-framework stop, every "to verify" above. The ROM listings (Infinity X 4.1,
+framework stop of a whole guest session (the owner's soft reboots are not that), every "to verify" above. The ROM listings (Infinity X 4.1,
 AlphaDroid 16, the EU OS4 build name) come from the owner and an aggregator
 and are unchecked. Nothing in this document is a claim that OneOS works on
 this phone.
