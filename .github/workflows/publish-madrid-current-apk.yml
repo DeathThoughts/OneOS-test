@@ -1,0 +1,37 @@
+name: Attach verified Madrid APK
+on:
+  push:
+    branches: [test/madrid-current-apk]
+    paths: [.github/workflows/publish-madrid-current-apk.yml]
+permissions:
+  actions: read
+  contents: write
+jobs:
+  publish:
+    if: github.repository == 'DeathThoughts/OneOS-test'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Verify source APK workflow
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/49213896501" |
+            jq -e '.head_sha == "384468c2849b5b11d59d47cff319508e0ee650a3" and .conclusion == "success"' >/dev/null
+      - uses: actions/download-artifact@v4
+        with:
+          name: oneos-debug
+          run-id: 49213896501
+          github-token: ${{ github.token }}
+          path: dist
+      - name: Publish the verified APK on the Madrid release
+        run: |
+          set -euo pipefail
+          cd dist
+          sha256sum --strict --check OneOS-debug.apk.sha256
+          name=OneOS-Madrid-216-debug.apk
+          mv OneOS-debug.apk "$name"
+          sha256sum "$name" > "$name.sha256"
+          gh release upload madrid-no-debloat-v1 -R "$GITHUB_REPOSITORY" "$name" "$name.sha256"
+          gh release view madrid-no-debloat-v1 -R "$GITHUB_REPOSITORY" --json isDraft,assets,url
