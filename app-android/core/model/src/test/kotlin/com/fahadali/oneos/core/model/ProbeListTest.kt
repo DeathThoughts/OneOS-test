@@ -7,6 +7,14 @@ import org.junit.Test
 import java.io.File
 
 class ProbeListTest {
+    private companion object {
+        val HOST_IDS = listOf(
+            "host.blocknames", "host.mounts", "host.kernelfeat", "host.mtkperf", "host.cpufreq", "host.thermal",
+            "host.devfreq", "host.panel", "host.initrc", "host.initframework", "host.biometrichal", "host.cmdline",
+            "host.labels",
+        )
+    }
+
     private val probeDir = File(System.getProperty("oneos.probeDir") ?: "../../app/src/main/assets/probe")
     private val listText by lazy { File(probeDir, "commands.list").readText() }
     private val runnerText by lazy { File(probeDir, "probe.sh").readText() }
@@ -24,19 +32,79 @@ class ProbeListTest {
             "input.ports",
             "input.tsp", "backlight.sysfs", "hal.services", "hal.initsvc", "hal.vendorbin", "hal.vendorinit",
             "selinux.ls", "selinux.cil", "selinux.types", "storage.df", "storage.stage", "root.manager",
-        )) {
+        ) + HOST_IDS) {
             assertTrue("missing $id", id in ids)
         }
         assertTrue(list.all { it.description.isNotBlank() && it.timeoutSec in 1..ProbeCommandList.MAX_TIMEOUT_SEC })
         assertEquals(
             listOf(
                 "Build and system properties", "CPU", "installd interface", "Displays", "Input and touch", "Backlight",
-                "HALs and services", "SELinux policy", "Storage and root",
+                "HALs and services", "SELinux policy", "Storage and root", "Host phone (non-Samsung study)",
             ),
             ProbeCommandList.groups(list),
         )
         assertEquals(ProbeKind.FILES, list.first { it.id == "installd.dex" }.kind)
         assertTrue(list.first { it.id == "build.key" }.command.contains("ro.build.version.oneui"))
+    }
+
+    /**
+     * The non-Samsung host study (POCO X8 Pro, klee; docs/host-hyperos-klee.md phase 1) runs on a
+     * friend's phone with a locked bootloader: its entries only list and read, with a narrower set
+     * of commands than the rest of the list, and never touch biometric or credential data.
+     */
+    @Test
+    fun hostStudyEntriesOnlyRead() {
+        val list = ProbeCommandList.parse(listText)
+        val host = list.filter { it.group == "Host phone (non-Samsung study)" }
+        assertEquals(HOST_IDS, host.map { it.id })
+        val readers = setOf(
+            "cat", "ls", "grep", "sed", "head", "printf", "basename", "ps", "zcat", "command", "[", "true",
+            "exit", "continue",
+        )
+        for (c in host) {
+            assertTrue("${c.id} output ${c.target}", c.target.startsWith("host/") && c.kind == ProbeKind.RUN)
+            assertTrue("${c.id} timeout ${c.timeoutSec}", c.timeoutSec <= 20)
+            assertEquals("${c.id}: audit", emptyList<String>(), ProbeAudit.auditCommand(c.command))
+            val scan = ProbeAudit.scan(c.command)
+            assertEquals("${c.id}: scan", emptyList<String>(), scan.problems)
+            for (n in scan.commands.map { it.name }) assertTrue("${c.id} runs $n", n in readers)
+            for (bad in listOf(
+                "/data/vendor", "/data/system", "/data/misc", "keystore", "gatekeeper", "weaver", "fpdata",
+                "/dev/block/sd", "/dev/block/mmc", "of=", "if=",
+            )) {
+                assertTrue("${c.id} touches $bad", !c.command.contains(bad))
+            }
+        }
+        // /proc/cmdline is printed only through the sed that removes identifiers.
+        val cmdline = host.first { it.id == "host.cmdline" }.command
+        assertTrue(cmdline.contains("cat /proc/cmdline | sed -E"))
+        assertTrue(cmdline.contains("serial") && cmdline.contains("imei") && cmdline.contains("cpuid"))
+    }
+
+    @Test
+    fun auditAllowsPsAndZcatOnlyForListing() {
+        for (ok in listOf(
+            "ps -A -w -o PID,USER,NAME,ARGS",
+            "ps -A -w -o LABEL,NAME",
+            "ps -AZ",
+            "zcat /proc/config.gz | grep -E \"^CONFIG_OVERLAY_FS=\"",
+        )) {
+            assertEquals("refused: $ok", emptyList<String>(), violations(ok))
+        }
+        for (bad in listOf(
+            "ps -A -o",
+            "ps -p 1",
+            "ps -A -o PID; kill 1",
+            "ps -o pid,args",
+            "ps --sort=pid",
+            "zcat",
+            "zcat /data/local/tmp/x.gz",
+            "zcat -f /proc/config.gz",
+            "zcat /proc/config.gz /proc/config.gz",
+            "gzip -d /proc/config.gz",
+        )) {
+            assertTrue("allowed: $bad", violations(bad).isNotEmpty())
+        }
     }
 
     @Test

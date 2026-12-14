@@ -132,7 +132,9 @@ object ProbeCommandList {
  * must be a known read-only command, with argument rules for the few that
  * could change state with other arguments (`dumpsys`, `service`, `getevent`,
  * `unzip`, `sed`, `awk`, `sort`, `uniq`, `cmd` (only `cmd overlay lookup` of
- * one framework resource), the root manager CLIs). On top: no
+ * one framework resource), the root manager CLIs) and for the two that are
+ * allowed for one use only (`ps` with -A/-e/-Z/-w/-o and a field list, `zcat`
+ * only of /proc/config.gz). On top: no
  * output redirection except to /dev/null or between stdout/stderr (whole
  * tokens only), no assignment to PATH, IFS, ENV or LD_*, no background
  * jobs, backticks, here-documents, `case`, arithmetic or nested quotes, and a
@@ -148,7 +150,7 @@ object ProbeAudit {
         "getprop", "cat", "ls", "sha256sum", "stat", "grep", "sed", "awk", "sort", "uniq", "wc", "head", "tail",
         "cut", "tr", "printf", "echo", "dumpsys", "getevent", "service", "uname", "df", "id", "unzip", "basename",
         "dirname", "readlink", "pidof", "getenforce", "test", "[", "true", "false", "exit", "command", "break",
-        "continue", "magisk", "/data/adb/ksud", "/data/adb/apd", "cmd",
+        "continue", "magisk", "/data/adb/ksud", "/data/adb/apd", "cmd", "ps", "zcat",
     )
 
     /** Commands the runner (probe.sh) itself runs, besides calling the entries. */
@@ -293,9 +295,32 @@ object ProbeAudit {
             ) {
                 out += "cmd ${a.joinToString(" ")} (only 'cmd overlay lookup android android:<type>/<name>')"
             }
+            "ps" -> out += psProblems(a)
+            // The kernel's own config (non-Samsung host study, klee): zcat only prints it.
+            "zcat" -> if (a != listOf("/proc/config.gz")) out += "zcat ${a.joinToString(" ")} (only zcat /proc/config.gz)"
         }
         return out
     }
+
+    /** `ps` only lists: flags -A, -e, -Z, -w (no truncation) and `-o <FIELD,...>`; no pid, user or other argument. */
+    private fun psProblems(a: List<String>): List<String> {
+        var i = 0
+        while (i < a.size) {
+            val x = a[i]
+            when {
+                x == "-o" -> {
+                    if (a.getOrNull(i + 1)?.let(PS_FIELDS::matches) != true) return listOf("ps -o needs a field list (FIELD,FIELD)")
+                    i += 2
+                }
+                PS_FLAGS.matches(x) -> i++
+                else -> return listOf("ps ${a.joinToString(" ")} (only -A, -e, -Z, -w, -o FIELDS)")
+            }
+        }
+        return emptyList()
+    }
+
+    private val PS_FLAGS = Regex("^-[AeZw]+$")
+    private val PS_FIELDS = Regex("^[A-Z][A-Z0-9%]*(,[A-Z][A-Z0-9%]*)*$")
 
     private val GETEVENT_FLAGS = Regex("^-[pli]+$")
 
