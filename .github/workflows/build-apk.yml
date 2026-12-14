@@ -15,7 +15,7 @@ on:
       - "scripts/**"
       - ".github/workflows/build-apk.yml"
   push:
-    branches: [release, debug]
+    branches: [release, debug, test/madrid-current-apk]
     paths:
       - "app-android/**"
       - "switcher/**"
@@ -54,6 +54,7 @@ jobs:
     if: >-
       !cancelled() && (needs.migrate-patch-payloads.result == 'success' || needs.migrate-patch-payloads.result == 'skipped') &&
       (github.ref_name == 'release' || github.ref_name == 'debug' ||
+      (github.repository == 'DeathThoughts/OneOS-test' && github.ref_name == 'test/madrid-current-apk') ||
       (github.event_name == 'workflow_dispatch' && github.ref_name == 'experiment/coloros-patch-parity') ||
       (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository))
     strategy:
@@ -278,6 +279,16 @@ jobs:
           ./gradlew --console=plain :core:root:testDebugUnitTest \
             --tests '*StageScriptTest.popsicleStagesAndPassesLaunchChecksOnTheBaseGalaxyS23'
 
+      - name: Verify Madrid image and staging
+        if: github.ref_name == 'test/madrid-current-apk'
+        working-directory: app-android
+        env:
+          GH_PACKAGES_USER: ${{ vars.GH_PACKAGES_USER || github.actor }}
+          GH_PACKAGES_TOKEN: ${{ secrets.GH_PACKAGES_TOKEN || secrets.GITHUB_TOKEN }}
+        run: |
+          ./gradlew --console=plain :core:model:test --tests '*ImagesTest.madridImportTakesTheInnerZipOnGalaxyS23'
+          ./gradlew --console=plain :core:root:testDebugUnitTest --tests '*StageScriptTest.madridStagesAndPassesLaunchChecksOnlyOnTheBaseGalaxyS23'
+
       - name: Verify ColorOS Twinity image and staging
         env:
           GH_PACKAGES_USER: ${{ vars.GH_PACKAGES_USER || github.actor }}
@@ -371,6 +382,11 @@ jobs:
           certs=$("$apksigner" verify --print-certs "$apk")
           signer=$(printf '%s\n' "$certs" | sed -n 's/^Signer #[0-9]* certificate SHA-256 digest: //p' | tr 'A-F' 'a-f')
           [ -n "$signer" ] || { echo "::error::APK signature could not be verified"; exit 1; }
+          if [ "$GITHUB_REF_NAME" = "test/madrid-current-apk" ]; then
+            [ "$vcode" = 216 ] && [ "$vname" = "0.5.71-fork.1-madrid" ] &&
+              [ "$signer" = "b5ebceedc8abb2bc6d6087c8ae09e26bd4e696410ea4045c2c538250936ee2d3" ] ||
+              { echo "::error::Unexpected Madrid APK version or signing certificate"; exit 1; }
+          fi
           {
             echo "### OneOS $VARIANT APK"
             echo ""
@@ -492,3 +508,27 @@ jobs:
               --notes 'Update metadata for the newest completed debug build. APK links point to its build release.'
           fi
           gh release upload oneos-debug dist/update-debug.json dist/guest-update-debug.json --clobber
+
+  publish-madrid-test-apk:
+    if: github.repository == 'DeathThoughts/OneOS-test' && github.ref_name == 'test/madrid-current-apk' && github.event_name == 'push'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: oneos-debug
+          path: dist
+      - name: Attach the new APK to the Madrid release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cd dist
+          sha256sum --strict --check OneOS-debug.apk.sha256
+          name=OneOS-Madrid-216-debug.apk
+          mv OneOS-debug.apk "$name"
+          sha256sum "$name" > "$name.sha256"
+          gh release upload madrid-no-debloat-v1 -R "$GITHUB_REPOSITORY" "$name" "$name.sha256"
+          gh release view madrid-no-debloat-v1 -R "$GITHUB_REPOSITORY" --json isDraft,assets,url

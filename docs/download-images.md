@@ -378,9 +378,9 @@ Downloads: each system's own link below (the SourceForge mirror, resumable); all
 
 ## HyperOS 4, Xiaomi 18 Pro Max China build
 
-- File: `OneOS_HyperOS4_Madrid.zip` (4.48 GB)
-- SHA-256: `c4598e28013122112f7dcb2736723362cb3bff3058f5b0f8166f0acaeb3a669b`
-- Download: https://github.com/DeathThoughts/OneOS-test/actions/runs/44753230951
+- File: `OneOS_HyperOS4_Madrid.zip` (6.50 GB, original apps retained)
+- SHA-256: `43e4df65f542ca033386cd201099933183ecbc2dac8bb826a95143f526224f33`
+- Download all four parts and follow the assembly instructions: https://github.com/DeathThoughts/OneOS-test/releases/tag/madrid-no-debloat-v1
 - Phones:
   - Galaxy S23 (SM-S911, SM8550), not tested yet
   - Galaxy S26 FE (SM-S741, s5e9955), not tested yet
