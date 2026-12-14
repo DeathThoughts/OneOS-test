@@ -1,0 +1,78 @@
+name: Read verified Madrid image pins
+on:
+  push:
+    branches: [test/madrid-current-apk]
+    paths: [.github/workflows/madrid-image-pins.yml]
+permissions:
+  actions: read
+  contents: read
+jobs:
+  pins:
+    runs-on: ubuntu-latest
+    timeout-minutes: 22
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Read the inventory from the build artifact
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/16701142458" | jq -e '
+            .expired == false and .workflow_run.id == 49172244156 and
+            .digest == "sha256:1eac7994b35131f7493dec10895ddf9d807b2ace21f53b586a4c73d389de4e4f"
+          ' >/dev/null
+          if ! python3 - <<'PY'
+          import io
+          import os
+          import zipfile
+
+          import requests
+
+          url = f"https://api.github.com/repos/{os.environ['GITHUB_REPOSITORY']}/actions/artifacts/16701142458/zip"
+          response = requests.get(url, headers={"Authorization": "Bearer " + os.environ["GH_TOKEN"]},
+                                  allow_redirects=False, timeout=20)
+          if response.status_code != 302:
+              raise SystemExit("Artifact redirect unavailable")
+          archive_url = response.headers["Location"]
+          with requests.get(archive_url, headers={"Range": "bytes=0-0"}, stream=True, timeout=20) as probe:
+              if probe.status_code != 206:
+                  raise SystemExit("Archive does not support HTTP ranges")
+              size = int(probe.headers["Content-Range"].split("/")[-1])
+
+          class Archive(io.RawIOBase):
+              def __init__(self):
+                  self.position = 0
+
+              def tell(self):
+                  return self.position
+
+              def seek(self, offset, whence=0):
+                  self.position = (0, self.position, size)[whence] + offset
+                  if self.position < 0:
+                      raise OSError("Invalid archive offset")
+                  return self.position
+
+              def read(self, count=-1):
+                  if self.position >= size or count == 0:
+                      return b""
+                  end = size if count < 0 else min(size, self.position + count)
+                  if end - self.position > 2 * 1024 * 1024:
+                      raise OSError("Requested archive range is too large")
+                  headers = {"Range": f"bytes={self.position}-{end - 1}"}
+                  with requests.get(archive_url, headers=headers, stream=True, timeout=30) as part:
+                      if part.status_code != 206:
+                          raise OSError("Archive range is unavailable")
+                      data = part.content
+                  if len(data) != end - self.position:
+                      raise OSError("Incomplete archive range")
+                  self.position = end
+                  return data
+
+          with zipfile.ZipFile(Archive()) as artifact:
+              inventory = artifact.read("inventory.json")
+          with open("inventory.json", "wb") as out:
+              out.write(inventory)
+          PY
+          then
+            gh run download 49172244156 -R "$GITHUB_REPOSITORY" -n madrid-system
+          fi
+          jq -ce 'select(.device == "madrid" and .debloat == false) | {image, zip}' inventory.json
