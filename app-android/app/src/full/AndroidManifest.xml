@@ -18,6 +18,10 @@
     <!-- Once OneOS installed itself this way, Android lets its later updates skip the prompt. -->
     <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
 
+    <!-- FastInstall (ImageFetcher, PrepareJob) reads the network state. Here and not
+         in src/main: the probe edition must not ask for it (checkProbeDebugApk). -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+
     <!-- Bring Apps includes system packages with no launcher icon. -->
     <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" tools:ignore="QueryAllPackagesPermission" />
 
