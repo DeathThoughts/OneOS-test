@@ -262,3 +262,194 @@ if [ -x /data/adb/ksud ]; then printf "kernelsu "; /data/adb/ksud -V; found=1; f
 if command -v magisk >/dev/null 2>&1; then printf "magisk "; magisk -v; printf "magisk-code "; magisk -V; found=1; fi
 if [ -x /data/adb/apd ]; then printf "apatch "; /data/adb/apd -V; found=1; fi
 [ "$found" = 1 ] || exit 3'
+
+#== Host phone (non-Samsung study)
+
+#: Block device names and their link targets (/dev/block/by-name, or the platform by-name
+#: folders, and the device-mapper names), to find the FRP and persistent partitions the
+#: guards must know (POCO X8 Pro, klee: docs/host-hyperos-klee.md). No partition is read.
+run host.blocknames 10 host/block_by_name.txt '
+found=0
+if [ -d /dev/block/by-name ]; then
+  found=1
+  printf "== /dev/block/by-name\n"
+  ls -l /dev/block/by-name/ | head -n 400
+else
+  for d in /dev/block/platform/*/by-name /dev/block/platform/*/*/by-name; do
+    [ -d "$d" ] || continue
+    found=1
+    printf "== %s\n" "$d"
+    ls -l "$d/" | head -n 400
+  done
+fi
+if [ -d /dev/block/mapper ]; then
+  printf "== /dev/block/mapper\n"
+  ls -l /dev/block/mapper/ | head -n 200
+fi
+[ "$found" = 1 ] || exit 3'
+
+#: Mount table of init (/proc/1/mountinfo): how /data, /metadata, the APEXes and the vendor
+#: nvram and persist folders are mounted. Per-user storage, SD cards and app folders are left out.
+run host.mounts 10 host/mountinfo.txt '
+f=/proc/1/mountinfo
+[ -r "$f" ] || f=/proc/self/mountinfo
+[ -r "$f" ] || exit 3
+printf "== %s\n" "$f"
+grep -v -E "^[0-9]+ [0-9]+ [0-9]+:[0-9]+ [^ ]+ /(storage|sdcard|mnt/(user|pass_through|media_rw|installer|androidwritable|runtime|expand)|data_mirror|data/user|data/user_de|data/media|data/data)([/ ]|$)" "$f" | head -n 1500'
+
+#: Kernel features a stage needs: filesystems (overlay, ext4, erofs, f2fs, fuse), loop and
+#: device-mapper devices, namespaces, nsenter and unshare, and those options in /proc/config.gz.
+run host.kernelfeat 15 host/kernel_features.txt '
+printf "== /proc/filesystems\n"
+grep -E "[[:space:]](overlay|ext4|erofs|f2fs|fuse|fuseblk|incremental-fs|squashfs|vfat|exfat|tmpfs|sdcardfs)$" /proc/filesystems
+printf "== loop\n"
+ls -l /dev/loop-control 2>&1
+for p in /sys/module/loop/parameters/*; do
+  [ -f "$p" ] || continue
+  printf "%s=%s\n" "$p" "$(cat "$p" 2>/dev/null)"
+done
+printf "loop devices: %s\n" "$(ls /dev/block/ 2>/dev/null | grep -c -E "^loop[0-9]+$")"
+printf "== device-mapper\n"
+ls -l /dev/device-mapper 2>&1
+printf "dm devices: %s\n" "$(ls /dev/block/ 2>/dev/null | grep -c -E "^dm-[0-9]+$")"
+ls /sys/block 2>&1 | head -n 80
+printf "== namespaces\n"
+ls -l /proc/self/ns 2>&1
+for c in nsenter unshare losetup; do
+  printf "%s: %s\n" "$c" "$(command -v "$c")"
+done
+printf "== kernel config\n"
+if [ -r /proc/config.gz ]; then
+  zcat /proc/config.gz | grep -E "^(# )?CONFIG_(OVERLAY_FS|BLK_DEV_LOOP|BLK_DEV_DM|DM_VERITY|DM_DEFAULT_KEY|EROFS_FS|FUSE_FS|F2FS_FS|EXT4_FS|USER_NS|PID_NS|NET_NS|IPC_NS|UTS_NS|MODULES|IKCONFIG_PROC)[= ]"
+else
+  printf "no /proc/config.gz\n"
+fi
+true'
+
+#: MediaTek performance and GPU node folders (perfmgr, FPSGO, GPU frequency, GED, PPM):
+#: names and permissions, one level deep, and the names of the /proc/mtk_* nodes.
+#: Nothing in them is read or written.
+run host.mtkperf 10 host/mtk_perf_nodes.txt '
+found=0
+for d in /proc/perfmgr /sys/kernel/fpsgo /proc/gpufreqv2 /proc/gpufreq /sys/kernel/ged/hal /sys/kernel/ged /proc/ppm /proc/cpufreq /sys/kernel/eara_thermal; do
+  [ -d "$d" ] || continue
+  found=1
+  printf "== %s\n" "$d"
+  ls -l "$d/" 2>&1 | head -n 120
+done
+mtk=$(ls -d /proc/mtk_* 2>/dev/null | head -n 150)
+if [ -n "$mtk" ]; then
+  found=1
+  printf "== /proc/mtk_*\n%s\n" "$mtk"
+fi
+[ "$found" = 1 ] || exit 3'
+
+#: CPU frequency policies: cores, governor, min, max, current and available frequencies.
+run host.cpufreq 10 host/cpufreq.txt '
+found=0
+for p in /sys/devices/system/cpu/cpufreq/policy*; do
+  [ -d "$p" ] || continue
+  found=1
+  printf "== %s\n" "$p"
+  for n in related_cpus scaling_driver scaling_governor scaling_available_governors scaling_min_freq scaling_max_freq scaling_cur_freq cpuinfo_min_freq cpuinfo_max_freq scaling_available_frequencies; do
+    [ -f "$p/$n" ] || continue
+    printf "%s=%s\n" "$n" "$(cat "$p/$n" 2>/dev/null)"
+  done
+done
+[ "$found" = 1 ] || exit 3'
+
+#: Thermal zones (type and temperature) and cooling devices (type and state).
+run host.thermal 15 host/thermal.txt '
+[ -d /sys/class/thermal ] || exit 3
+for z in /sys/class/thermal/thermal_zone*; do
+  [ -d "$z" ] || continue
+  printf "%s type=%s temp=%s\n" "${z##*/}" "$(cat "$z/type" 2>/dev/null)" "$(cat "$z/temp" 2>/dev/null)"
+done | head -n 200
+for c in /sys/class/thermal/cooling_device*; do
+  [ -d "$c" ] || continue
+  printf "%s type=%s cur_state=%s max_state=%s\n" "${c##*/}" "$(cat "$c/type" 2>/dev/null)" "$(cat "$c/cur_state" 2>/dev/null)" "$(cat "$c/max_state" 2>/dev/null)"
+done | head -n 200'
+
+#: devfreq devices (the GPU, memory and bus): governor, min, max, current and available frequencies.
+run host.devfreq 10 host/devfreq.txt '
+[ -n "$(ls /sys/class/devfreq/ 2>/dev/null)" ] || exit 3
+for d in /sys/class/devfreq/*; do
+  [ -d "$d" ] || continue
+  printf "== %s\n" "${d##*/}"
+  for n in name governor available_governors min_freq max_freq cur_freq target_freq available_frequencies; do
+    [ -f "$d/$n" ] || continue
+    printf "%s=%s\n" "$n" "$(cat "$d/$n" 2>/dev/null)"
+  done
+done | head -n 300'
+
+#: Backlight, LED and DRM class folders (names), the brightness range of the panel LEDs
+#: (lcd*, panel*, *backlight*) and the Xiaomi display feature folders (names only).
+run host.panel 10 host/panel.txt '
+found=0
+for d in /sys/class/backlight /sys/class/leds /sys/class/drm; do
+  [ -d "$d" ] || continue
+  found=1
+  printf "== %s\n" "$d"
+  ls -l "$d/" | head -n 80
+done
+for l in /sys/class/leds/*; do
+  [ -d "$l" ] || continue
+  basename "$l" | grep -q -i -E "^(lcd|panel)|backlight" || continue
+  for n in max_brightness brightness; do
+    printf "%s/%s=%s\n" "$l" "$n" "$(cat "$l/$n" 2>/dev/null)"
+  done
+done
+for d in /sys/kernel/mi_display /sys/class/mi_display /sys/class/mi_display/*; do
+  [ -d "$d" ] || continue
+  found=1
+  printf "== %s\n" "$d"
+  ls -l "$d/" | head -n 80
+done
+[ "$found" = 1 ] || exit 3'
+
+#: Init service definitions of every init .rc file (service, class, user, group, critical,
+#: disabled, oneshot and onrestart lines): which services are critical (a crash loop reboots
+#: to recovery) and which class a stop of the host framework would take down.
+run host.initrc 20 host/init_rc_services.txt '
+[ -d /system/etc/init ] || exit 3
+for d in /system/etc/init/hw /system/etc/init /system_ext/etc/init /vendor/etc/init/hw /vendor/etc/init /odm/etc/init /product/etc/init; do
+  [ -d "$d" ] || continue
+  printf "== %s\n" "$d"
+  grep -h -E "^service |^[[:space:]]+(class|critical|user|group|disabled|oneshot|onrestart)([[:space:]]|$)" "$d"/*.rc 2>/dev/null
+done | head -n 8000'
+
+#: The init stanzas of zygote, system_server, surfaceflinger, the service managers, vold and
+#: ueventd, with their onrestart lines (what restarts with zygote). The line after each stanza
+#: is printed too (the next stanza or comment).
+run host.initframework 20 host/init_framework.txt '
+found=0
+for f in $(grep -l -E "^service (zygote|zygote64|zygote_secondary|system_server|surfaceflinger|servicemanager|hwservicemanager|vndservicemanager|vold|ueventd)[[:space:]]" /system/etc/init/hw/*.rc /system/etc/init/*.rc /system_ext/etc/init/*.rc /vendor/etc/init/hw/*.rc /vendor/etc/init/*.rc /odm/etc/init/*.rc /product/etc/init/*.rc 2>/dev/null); do
+  found=1
+  printf "== %s\n" "$f"
+  for s in zygote zygote64 zygote_secondary system_server surfaceflinger servicemanager hwservicemanager vndservicemanager vold ueventd; do
+    sed -n "/^service $s[[:space:]]/,/^[^[:space:]]/p" "$f"
+  done
+done
+[ "$found" = 1 ] || exit 3'
+
+#: Fingerprint and face HAL processes (pid, user, name and arguments; app processes are left
+#: out) and their init service stanzas. Nothing of their data folders or templates is read.
+run host.biometrichal 15 host/biometric_hal.txt '
+printf "== processes\n"
+ps -A -w -o PID,USER,NAME,ARGS | grep -i -E "fingerprint|mfp|goodix|fpc|biometric|(^|[^r])face" | grep -v -E "^ *[0-9]+ +u[0-9]+_[a-z]+[0-9]+ |^ *[0-9]+ +[^ ]+ +([^ ]*/)?(sh|timeout|grep|ps|toybox|su) "
+printf "== init services\n"
+grep -E -A10 "^service .*(fingerprint|mfp|goodix|fpc|biometric|[^r]face)" /system/etc/init/hw/*.rc /system/etc/init/*.rc /system_ext/etc/init/*.rc /vendor/etc/init/hw/*.rc /vendor/etc/init/*.rc /odm/etc/init/*.rc /product/etc/init/*.rc 2>/dev/null | head -n 400
+true'
+
+#: Kernel command line, with the value of every key that names a serial number, IMEI, MEID,
+#: MAC or other address, IP, or a CPU, chip, hardware or device ID (or ends in did, un, sn,
+#: cid or id), and every long hex value, replaced by REMOVED before it is printed.
+run host.cmdline 10 host/cmdline.txt '
+[ -r /proc/cmdline ] || exit 3
+cat /proc/cmdline | sed -E "s/(^| )([^ =]*(serial|imei|meid|mac|uid|hwid|cpuid|chipid|socid|devid|deviceid|device_id|addr|ufsid|emmcid)[^ =]*)=(\"[^\"]*\"|[^ ]*)/\1\2=REMOVED/g" | sed -E "s/(^| )(([^ =]*[._])?(did|un|sn|cid|id|ip))=(\"[^\"]*\"|[^ ]*)/\1\2=REMOVED/g" | sed -E "s/=(0x)?[0-9A-Fa-f]{12,}( |$)/=REMOVED\2/g"'
+
+#: SELinux labels of the host key processes (label and name only): init, zygote,
+#: system_server, surfaceflinger, vold, the root manager, the fingerprint and face daemons,
+#: the composer and the power HALs. App processes are left out.
+run host.labels 10 host/process_labels.txt '
+ps -A -w -o LABEL,NAME | grep -E "system_server|zygote|surfaceflinger|init$|vold|ksud|mfp|fingerprint|biometric|face|composer|mtkpower|power" | grep -v -E "^u:r:(untrusted_app|isolated_app|app_zygote|ephemeral_app|sdk_sandbox)[^ ]* "'

@@ -779,7 +779,7 @@ the app before every run:
   `|`, `&&`, `||`, `then`, `do`): `getprop cat ls sha256sum stat grep sed awk
   sort uniq wc head tail cut tr printf echo dumpsys getevent service uname df
   id unzip basename dirname readlink pidof getenforce test [ true false exit
-  command break continue magisk /data/adb/ksud /data/adb/apd`;
+  command break continue magisk /data/adb/ksud /data/adb/apd cmd ps zcat`;
 - **argument rules**: `dumpsys` only `SurfaceFlinger` (arguments only
   `--display-id`, `--list`; others such as `--latency-clear` or
   `--timestats -enable` change SurfaceFlinger state) or `display` (no
@@ -790,7 +790,10 @@ the app before every run:
   `=`; so no `-i`, `-f`, `w`, `W` or `e` in any position); `awk` without
   `-f`, `system`, `|`, `>`, `getline`; `sort` without `-o`/`--output`;
   `uniq` without an output file; `magisk`/`ksud`/`apd` only `-v`/`-V`;
-  `command` only `-v`;
+  `command` only `-v`; `cmd` only `cmd overlay lookup android
+  android:<string|dimen|bool|integer>/<name>`; `ps` only the flags `-A`,
+  `-e`, `-Z`, `-w` and `-o FIELD,...` (upper-case field names; no pid, user
+  or other argument); `zcat` only `/proc/config.gz`;
 - **refused**: output redirection other than `2>&1`, `>&2`, `>/dev/null`,
   `2>/dev/null` as whole tokens (`>/dev/null_x` and `2>&10` are refused);
   assignments to `PATH`, `IFS`, `ENV`, `LD_*`; background `&`; backticks;
@@ -851,6 +854,7 @@ equal to `unzip -p`, from which `HostInstalldTable` gives exactly
 | HALs and services | `service list` names only; `init.svc.*` props; `ls /vendor/bin/hw`; `ls /vendor/etc/init` |
 | SELinux policy | `ls -l` of the five policy folders; SHA-256 of each `.cil`; `(type` / `(typealias` names from the CIL files as `guest_prepare.sh` reads them (debug files skipped) |
 | Storage and root | `df /data`; `ls -ld` of `/data/local/tmp/oneos` and `/data/local/tmp/lineage_stage`, its path up to 0.3.6 (not present = fine); `id; getenforce`; `ksud -V` / `magisk -v` + `-V` / `apd -V`, whichever exists |
+| Host phone (non-Samsung study) | For the POCO X8 Pro (klee) study, `docs/host-hyperos-klee.md` phase 1; every output under `host/`, every entry also runs on a Galaxy (not present = exit 3 or empty). `host.blocknames` `ls -l` of `/dev/block/by-name/` (or `/dev/block/platform/*/by-name/`) and `/dev/block/mapper/`, names and link targets only; `host.mounts` `/proc/1/mountinfo` without `/storage`, `/sdcard`, `/mnt/{user,pass_through,media_rw,installer,androidwritable,runtime,expand}`, `/data_mirror`, `/data/{user,user_de,media,data}`; `host.kernelfeat` overlay/ext4/erofs/f2fs/fuse lines of `/proc/filesystems`, `/dev/loop-control`, loop module parameters, loop and dm device counts, `ls /sys/block`, `ls -l /proc/self/ns`, `command -v nsenter unshare losetup`, and `CONFIG_OVERLAY_FS`, `BLK_DEV_LOOP`, `BLK_DEV_DM`, `DM_VERITY`, `DM_DEFAULT_KEY`, `EROFS_FS`, `FUSE_FS`, `F2FS_FS`, `EXT4_FS`, the namespace options, `MODULES`, `IKCONFIG_PROC` from `zcat /proc/config.gz`; `host.mtkperf` `ls -l` (one level) of `/proc/perfmgr`, `/sys/kernel/fpsgo`, `/proc/gpufreqv2`, `/proc/gpufreq`, `/sys/kernel/ged{,/hal}`, `/proc/ppm`, `/proc/cpufreq`, `/sys/kernel/eara_thermal` and the names of `/proc/mtk_*`; `host.cpufreq` per policy: related CPUs, driver, governors, min/max/current and available frequencies; `host.thermal` type and temperature of each thermal zone, type and state of each cooling device; `host.devfreq` governor and frequencies of each devfreq device; `host.panel` `ls -l` of `/sys/class/{backlight,leds,drm}`, `brightness`/`max_brightness` of the `lcd*`, `panel*`, `*backlight*` LEDs, `ls -l` of `/sys/kernel/mi_display`, `/sys/class/mi_display{,/*}`; `host.initrc` `service`, `class`, `user`, `group`, `critical`, `disabled`, `oneshot`, `onrestart` lines of the init `.rc` files of `/system/etc/init{,/hw}`, `/system_ext`, `/vendor/etc/init{,/hw}`, `/odm`, `/product`; `host.initframework` the stanzas of `zygote`, `zygote64`, `zygote_secondary`, `system_server`, `surfaceflinger`, the three service managers, `vold`, `ueventd` from those files; `host.biometrichal` `ps -A -w -o PID,USER,NAME,ARGS` lines naming fingerprint, mfp, goodix, fpc, biometric or face (not surface or interface; app processes and the probe's own shell left out) and the matching init stanzas (`grep -A10`), never their data folders or templates; `host.cmdline` `/proc/cmdline` through `sed`, which replaces with `REMOVED` the value of every key naming serial, IMEI, MEID, MAC, addr, uid, hwid, cpuid, chipid, socid, devid, device id, ufsid, emmcid, or ending in `did`, `un`, `sn`, `cid`, `id`, `ip`, and every hex value of 12+ digits (quoted values whole), before the text leaves the root shell (the redaction below runs on it again); `host.labels` `ps -A -w -o LABEL,NAME` of init, zygote, system_server, surfaceflinger, vold, ksud, the fingerprint, face, composer and power processes, app domains left out |
 
 Not read: logcat, `dumpsys telephony.registry` or any telephony, SMS,
 contacts, accounts, Wi-Fi state, location, photos or user files.
