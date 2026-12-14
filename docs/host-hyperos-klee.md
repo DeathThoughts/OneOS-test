@@ -11,12 +11,21 @@ model code in this repository.
 ## Verdict
 
 Technically plausible, and a project the size of the S23 port or larger. The
-host's HALs are MediaTek and Xiaomi, which is what a HyperOS guest expects, so
-the first guest (stock HyperOS for klee itself) needs no bridge between a
-foreign system and the vendor. What is large is the host side: every script
+host's HALs are MediaTek and Xiaomi. The phone's owner will most likely run a
+pure Android (AOSP) ROM built for klee as the first guest (AlphaDroid 16 or
+Infinity X): it asks for no Xiaomi framework HALs, and a ROM built for klee
+should carry the MediaTek pieces the radio and display need (to verify per
+ROM). Stock HyperOS for klee is the second choice and needs no bridge either.
+What is large is the host side: every script
 that stops, guards and restarts the host system was written for One UI, and a
 locked bootloader leaves no way to flash back from a mistake. The work is gated
 on one more round of read-only probe entries (phase 1) before any code.
+
+**Whose phone this is.** The POCO X8 Pro belongs to a friend of the owner, not
+to the owner. Every risk in the Safety section below (a locked bootloader with
+no fastboot; recovery only by factory reset or by Mi Flash/EDL with an
+authorized account) falls on that friend, who must agree before anything
+beyond the read-only probe is run on the phone.
 
 ## What was read from the phone
 
@@ -164,7 +173,40 @@ MediaTek").
 
 The owner wants to use ROMs that already exist for klee. In order:
 
-### 1. Stock HyperOS for klee itself (best first guest)
+### 1. AOSP-based ROMs built for klee (first choice; unverified aggregator listing)
+
+Listed on thecustomrom.com, which was not checked against the ROMs' own pages:
+
+- Project Infinity X 4.1: Android 17, build dated 2026-10-18, GAPPS, OFFICIAL.
+- AlphaDroid 16: Android 16, v4.6, dated 2026-08-15, gapps.
+- LineageOS and crDroid for klee were not found.
+
+Why first: the phone's owner will most likely run a pure Android ROM, and an
+AOSP guest asks for no Xiaomi framework HALs (`vendor.xiaomi.*`, displayfeature
+and the like), which removes the two-Xiaomi-frameworks-on-one-kernel problem
+that item 2 has. A ROM built for klee should carry in its `system`,
+`system_ext` and `product` the MediaTek pieces the radio, IMS and display need
+(`mtkradioex` for telephony and IMS, `mtksf_ext` and `composer_ext` for the
+display); to verify per ROM, by reading its image, none was downloaded.
+
+Like the Lineage S23 port (`docs/lineage-s23.md`, set `lineage-dm1q`), OneOS
+would take only `system`, `system_ext` and `product`, and possibly odm overlays
+(display cutout, rounded corners, brightness curve, power profile, fingerprint
+position live in the device's own `odm` and `vendor`, which a guest never uses),
+and run them on the host's own HyperOS vendor.
+
+The gate to check first: the firmware or vendor each ROM requires. MediaTek
+Xiaomi ROMs usually name a stock HyperOS firmware version they need; it must
+match what the phone has (OS3.0.309.0.WPJMIXM, vendor SDK 35), otherwise the
+guest may not boot. A ROM that ships its own vendor and expects a matching
+firmware is the usual case for MediaTek devices and may simply not fit.
+
+Android level against the vendor: klee's vendor is Android 15. Infinity X
+(Android 17) sits two levels above it, AlphaDroid 16 one level above. The S23
+port runs Android 17 over an older Samsung vendor, but that is a different
+vendor; AlphaDroid may be the safer first try. To verify on klee.
+
+### 2. Stock HyperOS for klee itself (still zero bridge, an option later)
 
 HyperOS 3 (OS3.0.x) and HyperOS 4 (for example OS4.0.7.0.XPJEUXM, listed for
 the EU region; not downloaded or read here). Same device, same vendor family:
@@ -193,26 +235,7 @@ position or sensors. That is the opposite of every guest OneOS runs today.
   `ro.product.odm.*` and the product's `miproduct_klee` name suggest klee
   specific overlays live there) is to verify.
 
-### 2. AOSP-based ROMs built for klee (unverified aggregator listing)
-
-Listed on thecustomrom.com, which was not checked against the ROMs' own pages:
-
-- Project Infinity X 4.1: Android 17, build dated 2026-10-18, GAPPS, OFFICIAL.
-- AlphaDroid 16: Android 16, v4.6, dated 2026-08-15, gapps.
-- LineageOS and crDroid for klee were not found.
-
-Like the Lineage S23 port (`docs/lineage-s23.md`, set `lineage-dm1q`), OneOS
-would take only `system`, `system_ext` and `product`, and possibly odm overlays
-(display cutout, rounded corners, brightness curve, power profile, fingerprint
-position live in the device's own `odm` and `vendor`, which a guest never uses),
-and run them on the host's HyperOS vendor. The risk: these ROMs may need a
-specific vendor and firmware version, or ship their own vendor; whether their
-system runs on klee's stock HyperOS 3 vendor (Android 15 vendor, firmware
-OS3.0.309.0) is to verify, by reading each ROM's requirements and install notes
-before building a set. A ROM that ships a vendor and expects a matching
-firmware is the usual case for MediaTek devices and may simply not fit.
-
-### 3. OneOS's existing images (worst fit)
+### 3. OneOS's existing images (worst fit, stay last)
 
 The ColorOS, HyperOS Madrid and Lineage dm1q images, and the rest, were built
 from Snapdragon devices. On a MediaTek vendor they lack the MediaTek framework
@@ -285,15 +308,24 @@ be `oneui` everywhere an old profile is read. A host family field that only
 the app knows is no use to the root scripts: it has to be written to the
 session environment the scripts already read (`session.env`).
 
-### Phase 3: first guest = stock HyperOS for klee, boot and return only
+### Phase 3: first guest = an AOSP ROM built for klee (AlphaDroid 16 or Infinity X), boot and return only
 
 One system, no extras: no Google, no biometrics, no camera. The goal is the
 session's boot to the guest's launcher and a return to the host's HyperOS in
 place, with the failsafe tried deliberately. Order: stage and mount, start the
 guest's init pieces, display and touch, return; then the in-place return.
 
-What can go wrong: the guest and host both run Xiaomi framework code against
-one set of vendor services (see ranking item 1); a black screen on a phone
+Before any build: read the chosen ROM's firmware/vendor requirement against
+the phone's OS3.0.309.0.WPJMIXM and vendor SDK 35 (ranking item 1), and start
+with AlphaDroid 16 (one level above the vendor) unless it fails that gate.
+
+What can go wrong: the ROM wants a different firmware or ships its own vendor
+and does not boot on the host's stock vendor; the guest is one or two Android
+levels above the Android 15 vendor and may crash in HAL calls; an AOSP system
+has no Xiaomi framework, so the fingerprint on-screen position, the display
+feature and the MediaTek power hints are missing (a battery and heat cost, not
+a safety one); a ROM built for klee may still lack a MediaTek piece the radio
+or display needs (to verify per ROM). A black screen on a phone
 with no Download Mode and a locked bootloader is recovered only by the
 auto-return and then, if that fails, by a hard reboot (which drops the root and
 restores a stock host, provided nothing in /data was changed that stops
@@ -302,17 +334,19 @@ today ("if the screen stays black, OneOS returns to One UI by itself") has to
 exist before the first boot attempt, and be tried before the guest is started
 with the display on.
 
-### Phase 4: AOSP ROMs (Infinity X, AlphaDroid)
+### Phase 4: stock HyperOS for klee
 
-Only after phase 3 returns reliably. Read each ROM's requirements first (the
-vendor and firmware version it wants), take system, system_ext and product,
-build a package set and guards list like `lineage-dm1q`, and try one.
+Only after phase 3 returns reliably. Take system, system_ext and product from
+the stock firmware (whether `mi_ext` and `odm` are needed is to verify), build a
+package set and guards list on `docs/hyperos.md` and `lineage-dm1q`, reuse the
+`miui_guards.py` guards, and try one image.
 
-What can go wrong: a ROM that needs its own vendor does not run at all on the
-stock vendor; one built against a newer vendor may crash in HAL calls; an AOSP
-system has no Xiaomi framework, so the fingerprint on-screen position, the
-display feature and the MediaTek power hints that a HyperOS guest gets from its
-own code are missing (a battery and heat cost, not a safety one).
+What can go wrong: the guest and host both run Xiaomi framework code against
+one set of vendor services (see ranking item 2): two copies of
+`miui-services.jar`, MiuiInit and the Xiaomi netd and vold methods share one
+kernel, one init, one vold and one netd, and the host's own Xiaomi daemons see
+a second framework asking them things. HyperOS 4 (Android 17) sits two levels
+above the Android 15 vendor and may call interfaces that vendor lacks.
 
 ## Safety
 
@@ -392,7 +426,7 @@ part of phase 3's exit criteria.
    handling (phase 1).
 5. Which of the guest's Xiaomi services act on the host's shared daemons
    (netd, vold, installd, MiuiInit, the Xiaomi radio ext) and what the guards
-   must stop (ranking item 1).
+   must stop (ranking item 2, stock HyperOS; an AOSP guest has no such services).
 6. Does the spoof module matter (Play Integrity, `ro.product.model` in the
    guest, an app's compat check)? Only `ro.product.model` and
    `ro.product.manufacturer` were seen changed.
