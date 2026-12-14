@@ -2160,6 +2160,31 @@ mounted_anywhere() {
         if [ ! -r "$m" ]; then echo "$m (unreadable)"; continue; fi
         awk -v p="$1" '$5 == p || index($5, p "/") == 1 { print $5 }' "$m" 2>/dev/null
     done | sort -u
+    mounted_fd_held "$1"
+}
+# And namespaces that only a file descriptor holds, with no process inside to read them through (S23
+# SM-S911B with KernelSU and NeoZygisk, 2026-12-13: zygiskd64's templates, which root-granted apps are
+# moved into, kept the stage's rootfs, proc and sys after an in-place return), as "<path> (held by <comm>
+# <pid>)". Read through the root manager's busybox (nsenter --mount=FILE), never written. One that cannot
+# be entered is left out, not counted: NeoZygisk keeps them on every boot, so failing closed would keep
+# purge and remove refused for good; a loop device held through one still shows in backed_by_files_in.
+mounted_fd_held() {
+    [ -n "${BB:-}" ] || find_tools
+    [ -n "$BB" ] || return 0
+    ma_i=$(ls -ln "$PROC/1/ns/mnt" 2>/dev/null | awk '{ print $NF }')
+    # One ls for every process's ns/mnt link and fd folder: links first, then each folder under "<dir>:".
+    ls -ln "$PROC"/[0-9]*/ns/mnt "$PROC"/[0-9]*/fd 2>/dev/null | awk -v i="$ma_i" '
+        substr($0, 1, 1) == "/" && /:$/ { d = substr($0, 1, length($0) - 1); next }
+        NF < 3 || $(NF - 1) != "->" || $NF !~ /^mnt:\[[0-9]+\]$/ { next }
+        $(NF - 2) ~ /\/ns\/mnt$/ { live[$NF] = 1; next }
+        d != "" && !($NF in fd) { fd[$NF] = d "/" $(NF - 2) }
+        END { for (n in fd) if (!(n in live) && n != i) print fd[n] }' | while read -r ma_f; do
+        ma_p=${ma_f#"$PROC"/}
+        ma_p=${ma_p%%/*}
+        # /proc/self/mountinfo inside that namespace: not a path of this script's root.
+        "$BB" nsenter --mount="$ma_f" -- "$BB" cat /proc/self/mountinfo 2>/dev/null </dev/null |
+            awk -v p="$1" -v w="$(cat "$PROC/$ma_p/comm" 2>/dev/null) $ma_p" '$5 == p || index($5, p "/") == 1 { print $5 " (held by " w ")" }'
+    done | sort -u
 }
 backed_by_files_in() {
     for b in "$SYSFS"/block/loop*/loop/backing_file; do
