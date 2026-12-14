@@ -125,6 +125,7 @@ class SettingsPreferenceFragment : InsetPreferenceFragment() {
         val sessions = category(R.string.advanced_card_sessions)
         row(sessions, R.string.last_title, target = LastSessionActivity::class.java)
         toggle(sessions, R.string.advanced_heat_cap_title, R.string.advanced_heat_cap_summary, SessionPrefs.heatCap(ctx)) { SessionPrefs.setHeatCap(ctx, it) }
+        toggle(sessions, R.string.advanced_light_perf_title, R.string.advanced_light_perf_summary, SessionPrefs.lightPerf(ctx)) { SessionPrefs.setLightPerf(ctx, it) }
         toggle(sessions, R.string.guest_patch_auto_title, R.string.guest_patch_auto_summary, SessionPrefs.autoGuestPatches(ctx)) {
             SessionPrefs.setAutoGuestPatches(ctx, it)
         }
@@ -395,6 +396,7 @@ class SettingsPreferenceFragment : InsetPreferenceFragment() {
             "remove_data" to OuiIcons.drawable.ic_oui_delete_outline,
             "setting_${R.string.last_title}" to OuiIcons.drawable.ic_oui_time,
             "setting_${R.string.advanced_heat_cap_title}" to OuiIcons.drawable.ic_oui_battery_filled,
+            "setting_${R.string.advanced_light_perf_title}" to OuiIcons.drawable.ic_oui_power,
             "setting_${R.string.advanced_full_logs_title}" to OuiIcons.drawable.ic_oui_file_type_txt,
             "setting_${R.string.advanced_share_files_title}" to OuiIcons.drawable.ic_oui_share,
             "setting_${R.string.usage_count_title}" to OuiIcons.drawable.ic_oui_report,

@@ -41,6 +41,10 @@ package com.fahadali.oneos.core.model
  * while the camera app gives up at 3 s (Z Flip5 reports on 0.4.29 and 0.4.31,
  * both images, two different camera apps). Opt-in: the stub answers every code
  * "allowed", and answering wrongly would turn the camera off rather than slow.
+ * [LIGHT_PERF] (owner, 2026-12-13) is a launch's choice too: Prepare writes 0, a
+ * launch writes Advanced's Light performance profile. 1 caps the CPU policies
+ * and the GPU a little under their top clock, as One UI's own Light profile does
+ * (oneos_switch.sh); the return gives the full clock back.
  */
 object SessionEnv {
     const val FILE_NAME = "session.env"
@@ -63,6 +67,8 @@ object SessionEnv {
     const val FULL_LOGS = "ONEOS_FULL_LOGS"
     /** 1: One UI's DCIM, Pictures, Download, Documents, Movies and Music shown inside the guest (guest_start.sh); 0: each system keeps its own storage (Settings, Share my files). */
     const val SHARE_FILES = "ONEOS_SHARE_FILES"
+    /** 1: One UI's Light performance profile in the guest, CPU and GPU ceilings a little under the top (oneos_switch.sh); 0: off. */
+    const val LIGHT_PERF = "ONEOS_GUEST_LIGHT_PERF"
 
     /** How the return brings One UI back: always in place, with the reboot as its failsafe (return_to_oneui.sh). */
     const val RETURN_MODE = "ONEOS_RETURN_MODE"
@@ -89,6 +95,7 @@ object SessionEnv {
         VERBOSE_BOOT to Regex("[01]"),
         FULL_LOGS to Regex("[01]"),
         SHARE_FILES to Regex("[01]"),
+        LIGHT_PERF to Regex("[01]"),
         RETURN_MODE to Regex("inplace"),
     )
 
@@ -165,6 +172,7 @@ object SessionEnv {
         out[VERBOSE_BOOT] = "0"
         out[FULL_LOGS] = "1"
         out[SHARE_FILES] = "0"
+        out[LIGHT_PERF] = "0"
         out[RETURN_MODE] = "inplace"
         return out
     }
@@ -219,7 +227,7 @@ object SessionEnv {
                     // Either value is the launch's own choice (the pattern allows only 0 or 1).
                     k == HEAT_CAP -> Unit
                     k == SEC_IMS -> {} // 0 or 1, a launch's choice on any phone and image
-                    k == EDM_STUB || k == VERBOSE_BOOT || k == FULL_LOGS || k == SHARE_FILES -> {} // 0 or 1, a launch's choice on any phone and image
+                    k == EDM_STUB || k == VERBOSE_BOOT || k == FULL_LOGS || k == SHARE_FILES || k == LIGHT_PERF -> {} // 0 or 1, a launch's choice on any phone and image
                     k != HIDE_GMS -> if (got != v) p += "$k=$got does not match profile $id ($v)"
                     got == "1" && image?.gmsHideable != true -> p += if (image?.googleServices == true) {
                         "$HIDE_GMS=1, but the ${image.shortName} image's sessions present Google services, which cannot be hidden"

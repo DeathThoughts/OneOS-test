@@ -38,6 +38,13 @@ gpu_freqs() {
     fi
 }
 gpu_max() { gpu_freqs | awk '{for(i=1;i<=NF;i++)if($i>m)m=$i}END{print m+0}'; }
+# The Light performance profile's ceiling for <policyN|gpu> (oneos_switch.sh, ONEOS_GUEST_LIGHT_PERF=1, which
+# writes $STAGE/light_perf.ceil), empty without it: the worker's full clock and every level stay under it, or
+# its first release under 38 C would lift the profile the switch applied (S23 SM-S911B: 1900800 / 2457600 /
+# 2726400 kHz, 550 MHz).
+perf_light() {
+    [ ! -f "$STAGE/light_perf.ceil" ] || awk -v k="$1" '$1 == k && $2 ~ /^[0-9]+$/ { print $2; exit }' "$STAGE/light_perf.ceil" 2>/dev/null
+}
 perf_supported() {
     for node in /sys/devices/system/cpu/cpufreq_limit/cpufreq_max_limit /sys/kernel/gpu/gpu_max_clock /sys/kernel/gpu/gpu_tmu; do
         [ -r "$node" ] || return 1
@@ -185,9 +192,11 @@ perf_worker() {
                 hw=$(cat "$p/cpuinfo_max_freq"); ceiling=$(cat "$PSTATE/${p##*/}.before")
                 if [ "$mode" = live ] || [ "$(cat "$PSTATE/power_save")" = 0 ]; then ceiling=$hw; fi
                 target=$((hw / 100 * pct)); [ "$target" -le "$ceiling" ] || target=$ceiling
+                light=$(perf_light "${p##*/}"); [ -z "$light" ] || [ "$target" -le "$light" ] || target=$light
                 perf_write "$p/scaling_max_freq" "${p##*/}" "$target"
             done
             ceiling=$(cat "$PSTATE/gpu.before"); if [ "$mode" = live ] || [ "$(cat "$PSTATE/power_save")" = 0 ]; then ceiling=$gpu_top; fi
+            light=$(perf_light gpu); [ -z "$light" ] || [ "$ceiling" -le "$light" ] || ceiling=$light
             target=$(gpu_freqs | awk -v max="$((gpu_top * pct / 100))" -v ceiling="$ceiling" '{for(i=1;i<=NF;i++){v=$i;if(v<=max&&v<=ceiling&&v>m)m=v}}END{print m}')
             # No table step under this level's cap: the lowest one, never an empty write.
             case "$target" in ''|0) target=$(gpu_freqs | awk '{for(i=1;i<=NF;i++)if(!m||$i<m)m=$i}END{print m}');; esac

@@ -93,13 +93,17 @@ class StageScriptTest {
             mode: String = "session", hideGms: String = "0", code: String = this.code,
             heatCap: String = "1", secIms: String = "0", edmStub: String = "0", verboseBoot: String = "0",
             fullLogs: String? = null, batMin: String? = null, batMaxT: String? = null,
-            patchAuto: String? = null, guestVulkan: String? = null, shareFiles: String? = null,
+            patchAuto: String? = null, guestVulkan: String? = null, shareFiles: String? = null, lightPerf: String? = null,
         ) = fr.run(
             RootScript.Verb.LAUNCH, mode, code, "0123456789abcdef", hideGms, heatCap, secIms, edmStub, verboseBoot,
             // Owner's decision, 2026-11-17: the battery limits are args 10 and 11 (after fullLogs, whose default is 1);
             // automatic patch downloads is arg 12, the S23 Vulkan experiment is arg 13, and 0.5.20's Share my files
-            // is arg 14. A launch that names a later argument names every earlier one too.
+            // is arg 14; the Light performance profile is arg 18, after scheduler trials, mediaChip ("1": root refuses
+            // "0" off One UI 9.5) and Now Playing. A launch that names a later argument names every earlier one too.
             *(when {
+                lightPerf != null ->
+                    listOf(fullLogs ?: "1", batMin ?: "30", batMaxT ?: "420", patchAuto ?: "0", guestVulkan ?: "0",
+                        shareFiles ?: "0", "0", "1", "0", lightPerf)
                 guestVulkan != null || shareFiles != null ->
                     listOf(fullLogs ?: "1", batMin ?: "30", batMaxT ?: "420", patchAuto ?: "0", guestVulkan ?: "0") +
                         listOfNotNull(shareFiles)
@@ -249,12 +253,12 @@ class StageScriptTest {
             assertEquals("$min $max: $r", RootScript.EXIT_USAGE, r.exit)
             assertTrue(RootScript.problems(RootScript.Verb.LAUNCH, good.take(9) + listOf(min, max)).isNotEmpty())
         }
-        // Patch auto, guest Vulkan, file sharing, scheduler trials, media chip and Now Playing.
-        val extended = good + listOf("0", "0", "0", "0", "1", "0")
+        // Patch auto, guest Vulkan, file sharing, scheduler trials, media chip, Now Playing and the Light performance profile.
+        val extended = good + listOf("0", "0", "0", "0", "1", "0", "0")
         assertEquals(emptyList<String>(), RootScript.problems(RootScript.Verb.LAUNCH, extended))
         fr.battery("80", "Discharging", "300")
         refused(fr.runUncheckedArgs(RootScript.Verb.LAUNCH, good, extended), "test root: every launch check passed")
-        for (index in 11..16) {
+        for (index in 11..17) {
             val invalid = extended.toMutableList().apply { this[index] = "2" }
             assertEquals(RootScript.EXIT_USAGE, fr.runUncheckedArgs(RootScript.Verb.LAUNCH, good, invalid).exit)
             assertTrue(RootScript.problems(RootScript.Verb.LAUNCH, invalid).isNotEmpty())
@@ -2022,12 +2026,41 @@ class StageScriptTest {
         val launch = listOf("session", "4", "0123456789abcdef", "0", "1", "0", "0", "0", "0", "5", "500")
         assertTrue(RootScript.problems(RootScript.Verb.LAUNCH, launch + "2").isNotEmpty())
         assertTrue(RootScript.problems(RootScript.Verb.LAUNCH, launch + listOf("0", "2")).isNotEmpty())
-        // The full 17-argument launch carries scheduler trials, mediaChip and Now Playing (upstream 0.5.71 added Now
-        // Playing, the fork's 17th); 18 is invalid.
+        // The full 18-argument launch carries scheduler trials, mediaChip, Now Playing (upstream 0.5.71 added Now
+        // Playing, the fork's 17th) and the Light performance profile (the 18th); 19 is invalid.
         assertTrue(RootScript.problems(RootScript.Verb.LAUNCH, launch + listOf("0", "0", "0", "0", "1")).isEmpty())
         assertTrue(RootScript.problems(RootScript.Verb.LAUNCH, launch + listOf("0", "0", "0", "0", "1", "0")).isEmpty())
         assertTrue(RootScript.problems(RootScript.Verb.LAUNCH, launch + listOf("0", "0", "0", "0", "1", "2")).isNotEmpty())
-        assertTrue(RootScript.problems(RootScript.Verb.LAUNCH, launch + listOf("0", "0", "0", "0", "1", "0", "0")).isNotEmpty())
+        assertTrue(RootScript.problems(RootScript.Verb.LAUNCH, launch + listOf("0", "0", "0", "0", "1", "0", "0")).isEmpty())
+        assertTrue(RootScript.problems(RootScript.Verb.LAUNCH, launch + listOf("0", "0", "0", "0", "1", "0", "2")).isNotEmpty())
+        assertTrue(RootScript.problems(RootScript.Verb.LAUNCH, launch + listOf("0", "0", "0", "0", "1", "0", "0", "0")).isNotEmpty())
+    }
+
+    /**
+     * The Light performance profile (Advanced; owner, 2026-12-13): Prepare writes ONEOS_GUEST_LIGHT_PERF=0, a launch
+     * writes its own choice after every check (a shorter launch means off), and a stage prepared before it, with no
+     * such line, gets one.
+     */
+    @Test
+    fun aLaunchWritesItsLightPerf() = eachShell { fr ->
+        val s = Stager(fr)
+        s.prepare()
+        val env = File(fr.stage, "session.env")
+        assertTrue(env.readLines().contains("ONEOS_GUEST_LIGHT_PERF=0"))
+        refused(s.launch(lightPerf = "1"), "test root: every launch check passed")
+        assertEquals(SessionEnv.generate(s.profile).replace("ONEOS_GUEST_LIGHT_PERF=0", "ONEOS_GUEST_LIGHT_PERF=1"), env.readText())
+        refused(s.launch(), "test root: every launch check passed")
+        assertEquals(SessionEnv.generate(s.profile), env.readText())
+        // Without the line (prepared before it): the launch adds it.
+        env.writeText(SessionEnv.generate(s.profile).replace("ONEOS_GUEST_LIGHT_PERF=0\n", ""))
+        refused(s.launch(lightPerf = "1"), "test root: every launch check passed")
+        assertTrue(env.readLines().contains("ONEOS_GUEST_LIGHT_PERF=1"))
+        val before = env.readText()
+        org.junit.Assert.assertThrows(IllegalArgumentException::class.java) { s.launch(lightPerf = "2") }
+        assertEquals(before, env.readText())
+        val launch = listOf("session", "4", "0123456789abcdef", "0", "1", "0", "0", "0", "0", "5", "500", "0", "0", "0", "0", "1", "0")
+        assertTrue(RootScript.problems(RootScript.Verb.LAUNCH, launch + "1").isEmpty())
+        assertTrue(RootScript.problems(RootScript.Verb.LAUNCH, launch + "2").isNotEmpty())
     }
 
     @Test
@@ -2096,7 +2129,8 @@ class StageScriptTest {
         val launch = listOf("session", s.code, "0123456789abcdef", "0", "1", "0", "0", "0", "1", "30", "420", "0", "0", "0", "0", "1")
         val verb = RootScript.Verb.LAUNCH
         assertTrue(RootScript.problems(verb, launch + "2").isNotEmpty())
-        assertTrue(RootScript.problems(verb, launch + "1" + "0").isNotEmpty())
+        assertTrue(RootScript.problems(verb, launch + "1" + "0").isEmpty())
+        assertTrue(RootScript.problems(verb, launch + "1" + "0" + "0").isNotEmpty())
         assertTrue(RootScript.problems(verb, launch + "1").isEmpty())
         refused(fr.run(verb, *(launch + "1").toTypedArray()), "the Now Playing option is unavailable")
         refused(fr.run(verb, *(launch + "0").toTypedArray()), "test root: every launch check passed")
