@@ -538,6 +538,10 @@ object StageAudit {
     private const val BRING_HOST_VIEW_FUNCTION = "bring_host_view"
     private val BRING_HOST_BCE_VALUE = "\"\$BRING_HOST/data/\$pkg\""
     private val BRING_HOST_BDE_VALUE = "\"\$BRING_HOST/user_de/0/\$pkg\""
+    // The one other namespace the script enters (S23, 2026-12-13): mounted_fd_held reads the mount table of a
+    // namespace only a file descriptor holds (NeoZygisk's templates), and nothing else, there.
+    private const val FD_NS_FUNCTION = "mounted_fd_held"
+    private val FD_NS_READ = listOf("nsenter", "--mount=\"\$ma_f\"", "--", "\"\$BB\"", "cat", "/proc/self/mountinfo")
     private val EXEC_BRING_HOST = listOf("\"\$BB\"", "unshare", "-m", "--", "/system/bin/sh", "\"\$0\"", "bring-add", "\"\$1\"")
     private val BB_BRING_MOUNTS = setOf(
         listOf("--make-rprivate", "/"),
@@ -772,7 +776,8 @@ object StageAudit {
             val bbOk = when (args.firstOrNull()) {
                 "sh" -> c.function == "do_stock_parts" && args == listOf("sh", "\"\$STAGE/stock_parts.sh\"", "\"\$STAGE\"", "\"\$BB\"")
                 "--list" -> true
-                "nsenter" -> args.subList(1, minOf(4, args.size)) == listOf("-t", "1", "-m")
+                "nsenter" -> args.subList(1, minOf(4, args.size)) == listOf("-t", "1", "-m") ||
+                    (c.function == FD_NS_FUNCTION && args == FD_NS_READ)
                 "mount" -> bringHost && args.drop(1) in BB_BRING_MOUNTS
                 "umount" -> bringHost && args.drop(1) in BB_BRING_UMOUNTS
                 else -> false

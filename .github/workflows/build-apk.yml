@@ -87,6 +87,7 @@ jobs:
           python3 scripts/test-stock-vendor.py
           python3 scripts/test-stock-odm.py
           python3 scripts/test-stock-parts-setup.py
+          python3 scripts/test-fd-held-mntns.py
           sh -n switcher/assets/guest_partitions.sh
           sh -n scripts/inspect-guest-vendor.sh
 

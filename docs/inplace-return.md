@@ -41,7 +41,9 @@ mounted and the guest asked for no shutdown. Otherwise the reboot return.
    threads) kept its own copy of the stage mounts (`$S/rootfs`, `rootfs/proc`,
    `rootfs/sys`), so this check rebooted. Before it, the return now unmounts
    stage mount points in every other namespace that still has them (deepest
-   first, only below the stage) and logs the namespace and process.
+   first, only below the stage) and logs the namespace and process. It does the
+   same in namespaces that only a file descriptor holds, and the check reads
+   those too (see below).
 3. **Gate A, part 2.** `vold` and the other names have the pids from the
    baseline, and `init.svc_debug_pid.vold` is unchanged.
 4. **Before anything starts:** no process left in the guest's mount namespace
@@ -73,6 +75,39 @@ mounted and the guest asked for no shutdown. Otherwise the reboot return.
     after-inplace` reads the modules through their filesystems, ip rule
     differences are logged, the session's logcat stops 2 minutes later, and
     `return_inplace.done` is written.
+
+### Namespaces only a file descriptor holds
+
+S23 SM-S911B, One UI with KernelSU and NeoZygisk, 2026-12-13, after a ColorOS
+session: `return_inplace.log` showed a clean return (the other namespaces' 10
+stage mounts unmounted, 18 loops detached, Gate A passed, "One UI restored in
+place"), yet the app then refused every stage verb ("Something is still
+mounted in the stage: .../oneos/rootfs, rootfs/proc, rootfs/sys, ..." and
+"system.raw is attached to a loop device"). NeoZygisk's daemon
+(`zygiskd64 --workdir /data/adb/neozygisk`) keeps two mount namespaces open as
+file descriptors, with no process inside: templates it moves root-granted apps
+into (the OneOS app and its `su` children among them). Copied while the stage
+was mounted, they kept its mounts and system.raw's loop (loop35). Gate A and
+the unmount loop only read `/proc/<pid>/mountinfo`, so neither saw them, and
+unmounting in every process's namespace did not help: the next start of the
+app put it back into a template. Entering each of `zygiskd64`'s namespace fds
+with `busybox nsenter --mount=/proc/<pid>/fd/<n>` and unmounting the stage
+there freed it on the phone.
+
+The in-place return now lists every `/proc/<pid>/fd/<n>` that links to
+`mnt:[ID]` where ID is no process's namespace and not init's (one `ls -ln`
+over all fd folders, de-duplicated by ID), enters each through the fd, makes
+the mount points at or under the stage, and the binds whose source is in the
+stage (a samcam lib on `/system/lib64`, as for the processes' namespaces),
+private and lazily unmounts them, deepest first, never anything else (`fd-held namespace mnt:[ID] (pid <p>
+<comm>): N stage mounts unmounted` in the log). This runs before Gate A and
+before the stage's loops are detached. Gate A then reads those namespaces too:
+a stage mount point, a bind from the stage (by source, as for the processes'
+tables) or a namespace whose fd is still open but cannot be entered fails it
+(the reboot return), naming the fd and the namespace. A fd closed meanwhile is
+skipped. The root script's `mounted_anywhere` (purge, restore, remove and the
+legacy rename) lists such mounts as `<path> (held by <comm> <pid>)`; one it
+cannot enter is left out there, since NeoZygisk keeps them on every boot.
 
 ### Return splash
 
