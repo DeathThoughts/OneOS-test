@@ -17,6 +17,7 @@ on:
   push:
     branches: [release, debug, test/madrid-current-apk]
     paths:
+      - "docs/download-images.md"
       - "app-android/**"
       - "switcher/**"
       - "scripts/**"
