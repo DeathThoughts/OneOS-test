@@ -242,7 +242,7 @@ SET_OXYGENPAD="services_patched.jar oplus-services_patched.jar vold_patched serv
 SET_ORIGINOS="BBKLauncher2_patched.apk BBKLauncher2_patched.apk.src_sha256 OneOSFoldCutout.apk OneOSGuest.apk OneOSPhoneInjection.apk adservices_payload.img appsearch_payload.img art_payload.img bt_payload.img configinfrastructure_payload.img conscrypt_payload.img crashrecovery_payload.img extservices_payload.img framework-adapter_patched.jar framework-wifi_patched.jar framework_patched.jar gmssystem_payload.img guards.txt healthfitness_payload.img i18n_payload.img libandroid_servers_patched.so libbluetooth_jni_patched.so libcamera_client_patched.so libcomposer_ext_patched.so libinputflinger_patched.so libinputservice_patched.so libsensorservice_patched.so mediaprovider_payload.img ondevicepersonalization_payload.img oneos-apex-requires.txt oneos-telephony.jar oneos-telephony.sha256 oneos-vivo-features.txt permission_payload.img profiling_payload.img rkpd_payload.img runtime_payload.img sdkext_payload.img service.incremental_patched.so services_patched.jar surfaceflinger_patched telephony-common_patched.jar telephonycore_payload.img tethering_payload.img vivo-framework_patched.jar vivo-service-wifi-ex-impl_patched.jar vivo-service-wifi_patched.jar vivo-services_patched.jar vivo-telephony-common-platform-ex_patched.jar vold_patched wifi_payload.img"
 # Host /data trees of switcher/assets/bridges.sh (relative to /data).
 BRIDGE_HOSTS="app app-staging user user_de dalvik-cache misc/profiles data media misc/user misc_ce/0/sdksandbox misc_de/0/sdksandbox misc_ce/0/rollback misc_de/0/rollback resource-cache"
-ENV_KEYS="ONEOS_APP ONEOS_PROFILE ONEOS_SPLASH_COMPONENT ONEOS_WALLPAPER_PROBE ONEOS_RECORD ONEOS_LOGCAT ONEOS_GUEST_FORM ONEOS_GUEST_FOLD ONEOS_COVER_TSP ONEOS_GUEST_FOLD_CONTINUE ONEOS_GUEST_UNFOLD_PORTRAIT ONEOS_GUEST_COMPACT_WINDOW ONEOS_GUEST_WALLPAPER_GRID ONEOS_GUEST_HIDE_GMS ONEOS_HEAT_CAP ONEOS_GUEST_SEC_IMS ONEOS_GUEST_EDM_STUB ONEOS_VERBOSE_BOOT ONEOS_FULL_LOGS ONEOS_SHARE_FILES ONEOS_RETURN_MODE"
+ENV_KEYS="ONEOS_APP ONEOS_PROFILE ONEOS_SPLASH_COMPONENT ONEOS_WALLPAPER_PROBE ONEOS_RECORD ONEOS_LOGCAT ONEOS_GUEST_FORM ONEOS_GUEST_FOLD ONEOS_COVER_TSP ONEOS_GUEST_FOLD_CONTINUE ONEOS_GUEST_UNFOLD_PORTRAIT ONEOS_GUEST_COMPACT_WINDOW ONEOS_GUEST_WALLPAPER_GRID ONEOS_GUEST_HIDE_GMS ONEOS_HEAT_CAP ONEOS_GUEST_SEC_IMS ONEOS_GUEST_EDM_STUB ONEOS_VERBOSE_BOOT ONEOS_FULL_LOGS ONEOS_SHARE_FILES ONEOS_GUEST_LIGHT_PERF ONEOS_RETURN_MODE"
 # Images whose Google services a session may hide (ONEOS_GUEST_HIDE_GMS=1;
 # ImageRef.gmsHideable): the Find X9 Ultra IN build (again from 0.4.11) and
 # the Find N6 global build (0.4.38). The Pixel images have them too, but their
@@ -1467,6 +1467,8 @@ env_value() {
         ONEOS_FULL_LOGS) echo 1 ;;
         # 0.5.20: One UI's DCIM, Pictures, Download, Documents, Movies and Music shown in the guest, a launch's choice (Share my files); Prepare writes 0.
         ONEOS_SHARE_FILES) echo 0 ;;
+        # Owner, 2026-12-13: One UI's Light performance profile in the guest, a launch's choice (Light performance profile); Prepare writes 0.
+        ONEOS_GUEST_LIGHT_PERF) echo 0 ;;
         # 0.4.7: Back to One UI restarts One UI in place; a failed check reboots.
         ONEOS_RETURN_MODE) echo inplace ;;
         *) return 1 ;;
@@ -1488,7 +1490,7 @@ check_env() { # <file> <form> <profile> <image>
         case "$seen" in *" $key "*) refuse "session.env sets $key twice" ;; esac
         seen="$seen$key "
         want=$(env_value "$key" "$2" "$3") || refuse "session.env key $key is not allowed"
-        if [ "$key" = ONEOS_GUEST_SEC_IMS ] || [ "$key" = ONEOS_GUEST_EDM_STUB ] || [ "$key" = ONEOS_VERBOSE_BOOT ] || [ "$key" = ONEOS_FULL_LOGS ] || [ "$key" = ONEOS_SHARE_FILES ]; then
+        if [ "$key" = ONEOS_GUEST_SEC_IMS ] || [ "$key" = ONEOS_GUEST_EDM_STUB ] || [ "$key" = ONEOS_VERBOSE_BOOT ] || [ "$key" = ONEOS_FULL_LOGS ] || [ "$key" = ONEOS_SHARE_FILES ] || [ "$key" = ONEOS_GUEST_LIGHT_PERF ]; then
             case "$val" in 0|1) continue ;; *) refuse "session.env $key=$val is not 0 or 1" ;; esac
         fi
         if [ "$key" = ONEOS_GUEST_HIDE_GMS ] && [ "$val" = 1 ]; then
@@ -1501,6 +1503,8 @@ check_env() { # <file> <form> <profile> <image>
     for k in $ENV_KEYS; do
         # A system prepared before 0.5.20 has no ONEOS_SHARE_FILES line: off; the launch adds it.
         [ "$k" = ONEOS_SHARE_FILES ] && continue
+        # A system prepared before the Light performance profile has no ONEOS_GUEST_LIGHT_PERF line: off; the launch adds it.
+        [ "$k" = ONEOS_GUEST_LIGHT_PERF ] && continue
         case "$seen" in *" $k "*) ;; *) refuse "session.env lacks $k" ;; esac
     done
 }
@@ -1924,8 +1928,8 @@ switch_verdict() {
 }
 
 do_launch() {
-    [ $# -ge 7 ] && [ $# -le 17 ] || usage "launch <session|dry> <versionCode> <sessionId> <hideGms> <heatCap> <secIms> <edmStub> [verboseBoot [fullLogs [batMinPercent [batMaxTenthsC [patchAuto [guestVulkan [shareFiles [schedulerTrials [mediaChip [nowPlaying]]]]]]]]]]"
-    mode=$1 code=$2 sid=$3 gms=$4 heat=$5 secims=$6 edmstub=$7 verbose=${8:-0} fulllogs=${9:-1} batmin=${10:-30} batmaxt=${11:-420} patchauto=${12:-0} guestvulkan=${13:-0} sharefiles=${14:-0} schedulertrials=${15:-0} mediachip=${16:-1} nowplaying=${17:-0}
+    [ $# -ge 7 ] && [ $# -le 18 ] || usage "launch <session|dry> <versionCode> <sessionId> <hideGms> <heatCap> <secIms> <edmStub> [verboseBoot [fullLogs [batMinPercent [batMaxTenthsC [patchAuto [guestVulkan [shareFiles [schedulerTrials [mediaChip [nowPlaying [lightPerf]]]]]]]]]]]"
+    mode=$1 code=$2 sid=$3 gms=$4 heat=$5 secims=$6 edmstub=$7 verbose=${8:-0} fulllogs=${9:-1} batmin=${10:-30} batmaxt=${11:-420} patchauto=${12:-0} guestvulkan=${13:-0} sharefiles=${14:-0} schedulertrials=${15:-0} mediachip=${16:-1} nowplaying=${17:-0} lightperf=${18:-0}
     case "$mode" in session|dry) ;; *) usage "launch mode $mode" ;; esac
     is_dec "$code" || usage "launch versionCode $code"
     case "$sid" in *[!0-9a-f]*|'') usage "launch session id" ;; esac
@@ -1945,6 +1949,7 @@ do_launch() {
     case "$schedulertrials" in 0|1) ;; *) usage "launch schedulerTrials $schedulertrials" ;; esac
     case "$mediachip" in 0|1) ;; *) usage "launch mediaChip $mediachip" ;; esac
     case "$nowplaying" in 0|1) ;; *) usage "launch nowPlaying $nowplaying" ;; esac
+    case "$lightperf" in 0|1) ;; *) usage "launch lightPerf $lightperf" ;; esac
     [ -n "$T" ] || [ "$(id -u)" = 0 ] || refuse "not root"
     step "checks"
     [ ! -e "$STAGE/.oneos_update" ] || refuse "the installed system update did not finish: retry the update"
@@ -2024,20 +2029,24 @@ do_launch() {
     # its Cool down when hot (Advanced; Prepare wrote 1), its Samsung IMS choice
     # and (0.4.32) its Knox edm stub choice (both Advanced; Prepare wrote 0), its
     # Verbose boot (Prepare wrote 0), Full session logs (Prepare wrote 1) and
-    # (0.5.20) Share my files (Prepare wrote 0) choices: the eight lines of session.env a launch changes, after every check. The next
+    # (0.5.20) Share my files (Prepare wrote 0) and its Light performance profile (Advanced; Prepare wrote 0)
+    # choices: the nine lines of session.env a launch changes, after every check. The next
     # launch writes its own. (Before the test root's stop, so the tests see it.)
     grep -q '^ONEOS_SHARE_FILES=' "$STAGE/session.env" || echo "ONEOS_SHARE_FILES=0" >> "$STAGE/session.env" || die "could not write session.env for this launch"
+    grep -q '^ONEOS_GUEST_LIGHT_PERF=' "$STAGE/session.env" || echo "ONEOS_GUEST_LIGHT_PERF=0" >> "$STAGE/session.env" || die "could not write session.env for this launch"
     sed -e "s/^ONEOS_GUEST_HIDE_GMS=.*/ONEOS_GUEST_HIDE_GMS=$gms/" -e "s/^ONEOS_HEAT_CAP=.*/ONEOS_HEAT_CAP=$heat/" \
         -e "s/^ONEOS_GUEST_SEC_IMS=.*/ONEOS_GUEST_SEC_IMS=$secims/" \
         -e "s/^ONEOS_VERBOSE_BOOT=.*/ONEOS_VERBOSE_BOOT=$verbose/" \
         -e "s/^ONEOS_FULL_LOGS=.*/ONEOS_FULL_LOGS=$fulllogs/" \
         -e "s/^ONEOS_SHARE_FILES=.*/ONEOS_SHARE_FILES=$sharefiles/" \
+        -e "s/^ONEOS_GUEST_LIGHT_PERF=.*/ONEOS_GUEST_LIGHT_PERF=$lightperf/" \
         -e "s/^ONEOS_GUEST_EDM_STUB=.*/ONEOS_GUEST_EDM_STUB=$edmstub/" "$STAGE/session.env" > "$STAGE/session.env.tmp" &&
         grep -q -x "ONEOS_GUEST_HIDE_GMS=$gms" "$STAGE/session.env.tmp" && grep -q -x "ONEOS_HEAT_CAP=$heat" "$STAGE/session.env.tmp" &&
         grep -q -x "ONEOS_GUEST_SEC_IMS=$secims" "$STAGE/session.env.tmp" &&
         grep -q -x "ONEOS_VERBOSE_BOOT=$verbose" "$STAGE/session.env.tmp" &&
         grep -q -x "ONEOS_FULL_LOGS=$fulllogs" "$STAGE/session.env.tmp" &&
         grep -q -x "ONEOS_SHARE_FILES=$sharefiles" "$STAGE/session.env.tmp" &&
+        grep -q -x "ONEOS_GUEST_LIGHT_PERF=$lightperf" "$STAGE/session.env.tmp" &&
         grep -q -x "ONEOS_GUEST_EDM_STUB=$edmstub" "$STAGE/session.env.tmp" &&
         own "$STAGE/session.env.tmp" 0644 &&
         mv -f "$STAGE/session.env.tmp" "$STAGE/session.env" || die "could not write session.env for this launch"
@@ -2150,6 +2159,31 @@ mounted_anywhere() {
         [ -e "$m" ] || continue
         if [ ! -r "$m" ]; then echo "$m (unreadable)"; continue; fi
         awk -v p="$1" '$5 == p || index($5, p "/") == 1 { print $5 }' "$m" 2>/dev/null
+    done | sort -u
+    mounted_fd_held "$1"
+}
+# And namespaces that only a file descriptor holds, with no process inside to read them through (S23
+# SM-S911B with KernelSU and NeoZygisk, 2026-12-13: zygiskd64's templates, which root-granted apps are
+# moved into, kept the stage's rootfs, proc and sys after an in-place return), as "<path> (held by <comm>
+# <pid>)". Read through the root manager's busybox (nsenter --mount=FILE), never written. One that cannot
+# be entered is left out, not counted: NeoZygisk keeps them on every boot, so failing closed would keep
+# purge and remove refused for good; a loop device held through one still shows in backed_by_files_in.
+mounted_fd_held() {
+    [ -n "${BB:-}" ] || find_tools
+    [ -n "$BB" ] || return 0
+    ma_i=$(ls -ln "$PROC/1/ns/mnt" 2>/dev/null | awk '{ print $NF }')
+    # One ls for every process's ns/mnt link and fd folder: links first, then each folder under "<dir>:".
+    ls -ln "$PROC"/[0-9]*/ns/mnt "$PROC"/[0-9]*/fd 2>/dev/null | awk -v i="$ma_i" '
+        substr($0, 1, 1) == "/" && /:$/ { d = substr($0, 1, length($0) - 1); next }
+        NF < 3 || $(NF - 1) != "->" || $NF !~ /^mnt:\[[0-9]+\]$/ { next }
+        $(NF - 2) ~ /\/ns\/mnt$/ { live[$NF] = 1; next }
+        d != "" && !($NF in fd) { fd[$NF] = d "/" $(NF - 2) }
+        END { for (n in fd) if (!(n in live) && n != i) print fd[n] }' | while read -r ma_f; do
+        ma_p=${ma_f#"$PROC"/}
+        ma_p=${ma_p%%/*}
+        # /proc/self/mountinfo inside that namespace: not a path of this script's root.
+        "$BB" nsenter --mount="$ma_f" -- "$BB" cat /proc/self/mountinfo 2>/dev/null </dev/null |
+            awk -v p="$1" -v w="$(cat "$PROC/$ma_p/comm" 2>/dev/null) $ma_p" '$5 == p || index($5, p "/") == 1 { print $5 " (held by " w ")" }'
     done | sort -u
 }
 backed_by_files_in() {

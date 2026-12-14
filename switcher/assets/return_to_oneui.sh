@@ -354,7 +354,10 @@ case "$gpid" in ""|*[!0-9]*) ;; *)
         kill -9 "$gpid" 2>/dev/null || true
     fi ;;
 esac
-if [ -f $S/heat_cap.active ]; then
+# The Light performance profile (oneos_switch.sh, light_perf.active) the same
+# way, also with the heat cap off: the full clock back, for One UI's SSRM to set
+# its own profile again when its framework starts.
+if [ -f $S/heat_cap.active ] || [ -f $S/light_perf.active ]; then
     hc=""
     # Samsung's CPU ceiling vote, if the heat cap released it (power saving was
     # off): -1 again, for One UI's new SSRM to vote afresh. Restoring One UI's
@@ -389,8 +392,11 @@ if [ -f $S/heat_cap.active ]; then
         esac
         rm -f $S/gpu_max_clock.before
     fi
-    rm -f $S/heat_cap.active
-    echo "Heat cap: stopped, CPU policies and GPU at full clock:$hc"
+    hl="Heat cap: stopped"
+    [ -f $S/heat_cap.active ] || hl="Light performance profile: ended"
+    [ -f $S/heat_cap.active ] && [ -f $S/light_perf.active ] && hl="$hl, light profile ended"
+    rm -f $S/heat_cap.active $S/light_perf.active $S/light_perf.ceil
+    echo "$hl, CPU policies and GPU at full clock:$hc"
 fi
 rm -f $S/heat_cap.level
 # The guest boost (oneos_switch.sh; S23 SM-S911B, ColorOS 17, no boost in the
@@ -1110,6 +1116,91 @@ kill_ns() { # <mnt ns>: kills every process in it, waits up to 3 s; prints what 
     done
     echo "${kl# }"
 }
+# Mount namespaces that only a file descriptor holds, with no process inside (S23 SM-S911B, One UI with
+# KernelSU and NeoZygisk, 2026-12-13, after a ColorOS session): NeoZygisk's daemon (zygiskd64 --workdir
+# /data/adb/neozygisk) keeps two mount namespaces open as fds, templates it moves root-granted apps into.
+# Copied while the stage was mounted, they kept rootfs, rootfs/proc, rootfs/sys... and system.raw's loop
+# after a return that logged "One UI restored in place": the loop below and Gate A read only
+# /proc/<pid>/mountinfo, so neither saw them, and the app refused every stage verb until a reboot (the
+# OneOS app and its su children are moved into those templates). Unmounting there through the fd
+# (busybox nsenter --mount=FILE) freed the stage and loop35 on the phone. FDNS_PROC is /proc; the tests
+# point it at a fake one.
+FDNS_PROC=/proc
+fd_held_ns() { # prints "mnt:[ID] <fd> [<fd>...]" for each namespace held only by fds: neither init's nor any process's
+    fh_i=$(readlink "$FDNS_PROC/1/ns/mnt" 2>/dev/null)
+    # One ls for every fd of every process (a readlink per fd is thousands of forks; -n: no user name
+    # lookups); the ns/mnt links come first (file arguments), then each fd folder under its "<dir>:".
+    "$BB" ls -ln "$FDNS_PROC"/[0-9]*/ns/mnt "$FDNS_PROC"/[0-9]*/fd 2>/dev/null | "$BB" awk -v i="$fh_i" '
+        substr($0, 1, 1) == "/" && /:$/ { d = substr($0, 1, length($0) - 1); next }
+        NF < 3 || $(NF - 1) != "->" || $NF !~ /^mnt:\[[0-9]+\]$/ { next }
+        $(NF - 2) ~ /\/ns\/mnt$/ { live[$NF] = 1; next }
+        d != "" { fds[$NF] = fds[$NF] " " d "/" $(NF - 2) }
+        END { for (n in fds) if (!(n in live) && n != i) print n fds[n] }'
+}
+fd_ns_read() { # <fd>: the mount table of the namespace the fd holds; fails when it cannot be entered
+    fh_t=$("$BB" nsenter --mount="$1" -- "$BB" cat /proc/self/mountinfo 2>/dev/null </dev/null) && [ -n "$fh_t" ] &&
+        printf '%s\n' "$fh_t"
+}
+fd_ns_who() { # <fd>: "pid <p> <comm>" of the process holding it
+    fh_p=${1#"$FDNS_PROC"/}; fh_p=${fh_p%%/*}
+    echo "pid $fh_p $(cat "$FDNS_PROC/$fh_p/comm" 2>/dev/null)"
+}
+# <stage>: in each fd-held namespace, the mount points equal to or under the stage and the binds from the
+# stage onto One UI's paths (by source, field 4, as the loop below: a samcam lib on /system/lib64), deepest
+# first; made private first, then lazily unmounted, as in the loop below (an unmount in a shared peer group
+# also unmounts the peers' copies: that is how /sys/fs/selinux went). Never any other mount there.
+fd_ns_unmount() {
+    fd_held_ns | while read -r fh_n fh_fds; do
+        fh_fd=""; fh_held=""
+        for f in $fh_fds; do
+            fh_mi=$(fd_ns_read "$f") && { fh_fd=$f; break; }
+            # Closed meanwhile (the race with its holder): quietly nothing.
+            [ "$(readlink "$f" 2>/dev/null)" = "$fh_n" ] && fh_held=$f
+        done
+        if [ -z "$fh_fd" ]; then
+            [ -z "$fh_held" ] || say "fd-held namespace $fh_n ($(fd_ns_who "$fh_held"), fd $fh_held): could not be entered"
+            continue
+        fi
+        fh_mps=$(printf '%s\n' "$fh_mi" | "$BB" awk -v s="$1" -v r="${1#/data}/" \
+            '$5 == s || index($5, s "/") == 1 || index($4, r) == 1 {print $5}' | "$BB" sort -r -u)
+        [ -n "$fh_mps" ] || continue
+        fh_t=0; fh_pv=0; fh_u=0; fh_err=""
+        for mp in $fh_mps; do
+            fh_t=$((fh_t + 1))
+            "$BB" nsenter --mount="$fh_fd" -- "$BB" mount --make-private "$mp" </dev/null 2>/dev/null && fh_pv=$((fh_pv + 1))
+        done
+        if [ $fh_pv != $fh_t ]; then
+            say "fd-held namespace $fh_n ($(fd_ns_who "$fh_fd"), fd $fh_fd): only $fh_pv of $fh_t stage mounts could be made private, none unmounted there"
+            continue
+        fi
+        for mp in $fh_mps; do
+            e=$("$BB" nsenter --mount="$fh_fd" -- "$BB" umount -l "$mp" </dev/null 2>&1) && fh_u=$((fh_u + 1)) || fh_err="${fh_err:-$mp: $e}"
+        done
+        if [ $fh_u = $fh_t ]; then
+            say "fd-held namespace $fh_n ($(fd_ns_who "$fh_fd")): $fh_u stage mounts unmounted"
+        else
+            say "fd-held namespace $fh_n ($(fd_ns_who "$fh_fd"), fd $fh_fd): $fh_u of $fh_t stage mounts unmounted; first error: $fh_err"
+        fi
+    done
+}
+# <stage>: for Gate A, "<fd> <ns> <mount point>" for each stage mount left in an fd-held namespace, by
+# mount point or by source like the check of the processes' tables, and "<fd> <ns> (could not be
+# entered)" for one whose fd is still there but cannot be entered (its table unread is not a clean one).
+fd_ns_left() {
+    fd_held_ns | while read -r fh_n fh_fds; do
+        fh_held=""
+        for f in $fh_fds; do
+            if fh_mi=$(fd_ns_read "$f"); then
+                fh_held=""
+                printf '%s\n' "$fh_mi" | "$BB" awk -v f="$f" -v n="$fh_n" -v s="$1" -v r="${1#/data}/" \
+                    '$5 == s || index($5, s "/") == 1 || index($4, r) == 1 {print f " " n " " $5}'
+                break
+            fi
+            [ "$(readlink "$f" 2>/dev/null)" = "$fh_n" ] && fh_held=$f
+        done
+        [ -z "$fh_held" ] || echo "$fh_held $fh_n (could not be entered)"
+    done
+}
 seen=" "
 for p in /proc/[0-9]*; do
     n=$(readlink "$p/ns/mnt" 2>/dev/null) || continue
@@ -1153,6 +1244,9 @@ for p in /proc/[0-9]*; do
         done
     fi
 done
+# And the namespaces no process is in (NeoZygisk's templates, above), before the loops are detached: a
+# loop stays busy while any namespace still has its filesystem mounted.
+fd_ns_unmount "$S"
 [ $SEFS_BEFORE = 0 ] || [ -e /sys/fs/selinux/enforce ] || failsafe "/sys/fs/selinux is gone after the stage unmounts"
 # Nothing of the stage may stay mounted in any process's table (a namespace
 # made mid-session keeps its own copy): by mount point or by source (a bind
@@ -1160,6 +1254,10 @@ done
 left=$("$BB" grep -H -F "/local/tmp/oneos/" /proc/[0-9]*/mountinfo 2>/dev/null |
     "$BB" awk -v s="$S/" -v r="/local/tmp/oneos/" 'index($5, s) == 1 || index($4, r) == 1 {print $1 " " $4 " " $5}' | "$BB" head -n 3)
 [ -z "$left" ] || failsafe "stage still mounted: $left"
+# Nor in a namespace only a file descriptor holds (S23, 2026-12-13: NeoZygisk's templates kept the stage
+# after a return this check had passed).
+left=$(fd_ns_left "$S" | "$BB" head -n 3)
+[ -z "$left" ] || failsafe "stage still mounted in a namespace held only by a file descriptor (fd, namespace, mount): $left"
 # Nor anything on One UI's own partitions that the session added (mount
 # points recorded by guest_prepare.sh before its setup, host_part_mounts). An
 # image with system/product as a link to /product put an overlay on One UI's

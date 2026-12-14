@@ -96,6 +96,7 @@ object ImageCheckJob : BackgroundJob<ImageCheckJob.State>(State(), "oneos-image"
  * into session.env (`ONEOS_GUEST_HIDE_GMS`, only for an image whose Google
  * services may be hidden, [com.fahadali.oneos.core.model.ImageRef.gmsHideable])
  * and Cool down when hot (`ONEOS_HEAT_CAP`, Advanced, [SessionPrefs.heatCap]),
+ * its Light performance profile (`ONEOS_GUEST_LIGHT_PERF`, Advanced, [SessionPrefs.lightPerf]),
  * leaves the app's cgroup and starts the session detached in init's mount
  * namespace. The app is expected to be killed a few seconds later, when One
  * UI's framework stops. A refusal keeps its finding (or root's reason) so
@@ -270,6 +271,7 @@ object LaunchJob : BackgroundJob<LaunchJob.State>(State(), "oneos-launch") {
                 if (schedulerTrials) "1" else "0",
                 if (features.mediaChip) "1" else "0",
                 if (features.nowPlaying) "1" else "0",
+                if (SessionPrefs.lightPerf(app)) "1" else "0",
             ),
             silenceMs = 5 * 60_000L,
         )
