@@ -675,7 +675,7 @@ object PackageSets {
     val HYPER_HK = PackageSet(
         id = ID_HYPER_HK,
         imageId = Images.ID_HYPEROS_HONGKONG,
-        sourceDir = "out/overlays_hyperos_hk_r9", // 0.5.64 r8: PR #454 HyperOS 4 Global on One UI 9.5: privacy display regions in SurfaceFlinger, back-gesture edge, privacy panel, gaze-alert shield bridge, face-enrolled gate; the guest's own fingerprint and face (guest_fp_own, hyperos_face_own), HyperOS's launcher on One UI 9.5 (cci_oneui95_app_parcel)
+        sourceDir = "out/overlays_hyperos_hk_r10", // 0.5.64 r8: PR #454 HyperOS 4 Global on One UI 9.5: privacy display regions in SurfaceFlinger, back-gesture edge, privacy panel, gaze-alert shield bridge, face-enrolled gate; the guest's own fingerprint and face (guest_fp_own, hyperos_face_own), HyperOS's launcher on One UI 9.5 (cci_oneui95_app_parcel)
         files = listOf(
             PackageFile("services_patched.jar", FileRole.GUARD_JAR),
             PackageFile("miui-services_patched.jar", FileRole.GUARD_JAR),
@@ -893,7 +893,7 @@ object PackageSets {
     val OXYGEN17_PAD = PackageSet(
         id = ID_OXYGEN17_PAD,
         imageId = Images.ID_OXYGEN17_PAD,
-        sourceDir = "out/overlays_oxygen17pad_r3", // 0.5.65 r2: samcam.tar, the S26 Ultra's Samsung Camera for this image (OPPO's camera died at start on its SDK, Tab S11 Ultra 8237b690daaa7ff2)
+        sourceDir = "out/overlays_oxygen17pad_r4", // 0.5.65 r2: samcam.tar, the S26 Ultra's Samsung Camera for this image (OPPO's camera died at start on its SDK, Tab S11 Ultra 8237b690daaa7ff2)
         files = listOf(
             PackageFile("services_patched.jar", FileRole.GUARD_JAR),
             PackageFile("oplus-services_patched.jar", FileRole.GUARD_JAR),
@@ -929,7 +929,7 @@ object PackageSets {
     val ORIGINOS = PackageSet(
         id = ID_ORIGINOS,
         imageId = Images.ID_ORIGINOS7,
-        sourceDir = "out/overlays_originos_cn_r26",
+        sourceDir = "out/overlays_originos_cn_r27",
         files = listOf(
             PackageFile("services_patched.jar", FileRole.GUARD_JAR),
             PackageFile("vivo-services_patched.jar", FileRole.GUARD_JAR),
@@ -1258,11 +1258,11 @@ object PackageSets {
     private const val EVOX_A16_APPROX_BYTES = 892_972_163L + 8_388_608L + 470L + 1_928L // r4: telephonycore grown 8 MiB; r6: camera ID filter; r7: OneOSSehTouch refresh
 
     /** Filled in when the set is built (out/overlays_x9u_in_1105_a16_r7). */
-    private const val X9U_A16_APPROX_BYTES = 1_086_829_388L + 3_054L + 6_597L + 12_398L + 336L // r9: +32,668 B (O-Haptics, VRR); r10: OneOSSehTouch refresh; r11: guest fingerprint + HIDL screen status; r12: privacy password; r13: fp brightness flag
+    private const val X9U_A16_APPROX_BYTES = 1_086_829_388L + 3_054L + 6_597L + 12_398L + 336L - 16L // r9: +32,668 B (O-Haptics, VRR); r10: OneOSSehTouch refresh; r11: guest fingerprint + HIDL screen status; r12: privacy password; r13: fp brightness flag; r17: forced composer brightness off (-16 B)
 
     val X9U_IN_1105_A16 = X9U_IN_1105_SULTRA.copy(
         id = ID_X9U_IN_1105_A16,
-        sourceDir = "out/overlays_x9u_in_1105_a16_r16", // r9: O-Haptics and Auto-select 60-120 Hz in oplus-services (PR #456)
+        sourceDir = "out/overlays_x9u_in_1105_a16_r18", // r9: O-Haptics and Auto-select 60-120 Hz in oplus-services (PR #456)
         // A16 is a separate upstream payload; the fork wave files are not shipped in it.
         files = (X9U_IN_1105_SULTRA.files - CAM95.toSet()).filterNot {
             it.name in setOf("SystemUI_wave.dex", "OneOSWaveRepack.dex")
@@ -1510,7 +1510,7 @@ object PackageSets {
 
     val HYPER_HK_A16 = HYPER_HK.copy(
         id = ID_HYPER_HK_A16,
-        sourceDir = "out/overlays_hyperos_hk_a16_r1",
+        sourceDir = "out/overlays_hyperos_hk_a16_r2",
         files = (HYPER_HK.files - CAM95.toSet()) +
             (A16_EXTRA_PAYLOADS + HYPER_HK_A16_OWN_PAYLOADS).map { PackageFile("${it}_payload.img", FileRole.APEX_PAYLOAD) }
                 .filter { it !in HYPER_HK.files } +

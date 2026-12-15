@@ -79,7 +79,7 @@ val packageSets: Map<String, Pair<File, List<String>>> = linkedMapOf(
     // the signal poll and the image's payloads.
     "hyper-f8u" to (File(repoRoot, "out/overlays_hyperos_r29") to listOf("tethering_payload.img")),
     // HyperOS 4 Global (0.5.27): Xiaomi's global build OS4.0.5.0.XFRMIXM with Google apps (gmssystem payload). Tethering never mounts.
-    "hyper-hk" to (File(repoRoot, "out/overlays_hyperos_hk_r9") to listOf("tethering_payload.img")),
+    "hyper-hk" to (File(repoRoot, "out/overlays_hyperos_hk_r10") to listOf("tethering_payload.img")),
     "hyper-popsicle" to (File(repoRoot, "out/overlays_hyperos_popsicle_r1") to listOf("tethering_payload.img")),
     "hyper-madrid" to (File(repoRoot, "out/madrid-overlays") to listOf("tethering_payload.img")),
     // Nothing OS 5.0 (0.4.33), the Z Fold8 Ultra only: its chips need SVE/SME.
@@ -87,9 +87,9 @@ val packageSets: Map<String, Pair<File, List<String>>> = linkedMapOf(
     "nothing-a" to (File(repoRoot, "out/overlays_nothing_a_r8") to listOf("tethering_payload.img")),
     "oxygen16" to (File(repoRoot, "out/overlays_oxygen16_r3") to listOf("tethering_payload.img", "OneOSWallpapersFoldGrid.apk",
         "OneOSFoldCutout.apk", "OneOSTabletQs.apk", "oneos-apex-requires.txt")),
-    "oxygen17pad" to (File(repoRoot, "out/overlays_oxygen17pad_r3") to listOf("tethering_payload.img", "OneOSWallpapersFoldGrid.apk", "OneOSFoldCutout.apk", "OneOSTabletQs.apk", "oneos-apex-requires.txt")),
+    "oxygen17pad" to (File(repoRoot, "out/overlays_oxygen17pad_r4") to listOf("tethering_payload.img", "OneOSWallpapersFoldGrid.apk", "OneOSFoldCutout.apk", "OneOSTabletQs.apk", "oneos-apex-requires.txt")),
     // OriginOS 7 (0.4.73, experimental): set r17 = r14 plus the vivo fold cutout overlay (the cover's lens).
-    "originos" to (File(repoRoot, "out/overlays_originos_cn_r26") to listOf("OneOSWallpapersFoldGrid.apk", "OneOSTabletQs.apk")),
+    "originos" to (File(repoRoot, "out/overlays_originos_cn_r27") to listOf("OneOSWallpapersFoldGrid.apk", "OneOSTabletQs.apk")),
     // LineageOS 24 (0.5.06, experimental): the OnePlus 15 nightly, on every phone that offers Infinity-X. No gmssystem
     // payload (One UI's Google apps are laid over the guest at session time). Tethering never mounts; its source-built
     // cellbroadcast module is left out like Infinity-X's.
@@ -104,7 +104,7 @@ val packageSets: Map<String, Pair<File, List<String>>> = linkedMapOf(
     // Tester builds (oneui8test3): One UI 9.5 on One UI 8, the r10 files plus the image's own modules One UI 8 cannot lend (tethering among them).
     "oneui95-a16" to (File(repoRoot, "out/overlays_oneui95_a16_r11") to listOf("tethering_payload.img")),
     // ColorOS 17 on the S22s held on One UI 8 (0.5.51): the X9U IN set for One UI 8. Tethering stays One UI's.
-    "x9u-in-1105-a16" to (File(repoRoot, "out/overlays_x9u_in_1105_a16_r16") to listOf("tethering_payload.img", "OneOSWallpapersFoldGrid.apk")),
+    "x9u-in-1105-a16" to (File(repoRoot, "out/overlays_x9u_in_1105_a16_r18") to listOf("tethering_payload.img", "OneOSWallpapersFoldGrid.apk")),
     // Nothing OS 5 on the S22s held on One UI 8 (0.5.59, pull request #416 by ItsJustJoshDev). Tethering stays One UI's.
     "nothing-a-a16" to (File(repoRoot, "out/overlays_nothing_a_a16_r6") to listOf("tethering_payload.img")),
     // PixelOS 17 (0.5.35): the POCO F7 build for the ARMv8.2 Galaxy A series.
@@ -128,7 +128,7 @@ val packageSets: Map<String, Pair<File, List<String>>> = linkedMapOf(
     put("pixelos-a16", File(repoRoot, "out/overlays_pixelos_a16_r5") to listOf("tethering_payload.img", "cellbroadcast_payload.img"))
     put("infinityx-a16", File(repoRoot, "out/overlays_infinityx_a16_r2") to listOf("tethering_payload.img", "cellbroadcast_payload.img"))
     // 0.5.73 (owner 12-12): HyperOS 4 Global on the S22s held on One UI 8 (Profiles.withHyperOsOnA16).
-    put("hyper-hk-a16", File(repoRoot, "out/overlays_hyperos_hk_a16_r1") to listOf("tethering_payload.img"))
+    put("hyper-hk-a16", File(repoRoot, "out/overlays_hyperos_hk_a16_r2") to listOf("tethering_payload.img"))
 }
 // The series downloads (0.4.25): -Poneos.series=<id> packs only the sets that
 // app-android/packages/series.txt lists for it (ApkSeries keeps the same lists,
