@@ -92,11 +92,83 @@ class RootStorageView(unittest.TestCase):
         self.assertEqual((mounts, link), ([], None))
         self.assertIn('off (ONEOS_GUEST_ROOT_STORAGE=0)', out)
 
-    def test_called_once_after_vold_settles(self):
-        self.assertEqual(SOURCE.count('\n    oneos_storage_root_view\n'), 1)
-        at = SOURCE.index('\n    oneos_storage_root_view\n')
-        self.assertLess(SOURCE.index('( cd / 2>/dev/null; oneos_media_watch ) </dev/null &'), at)
-        self.assertLess(SOURCE.rindex('if [ "$oneos_media_ready" != 1 ]; then', 0, at), at)
+    def test_fuse_without_optional_mountinfo_fields(self):
+        out, mounts, link, d = self.run_view(FUSE.replace(' shared:1', ''))
+        self.assertEqual(mounts, [f'--bind {d}/mnt/user/0/emulated {d}/storage/emulated'])
+        self.assertEqual(link, f'{d}/storage/emulated/0')
+
+    def test_waiter_is_common(self):
+        call = '\noneos_storage_root_start\n'
+        self.assertEqual(SOURCE.count(call), 1)
+        at = SOURCE.index(call)
+        self.assertLess(SOURCE.index('pivot_root . postinstall'), at)
+        self.assertLess(SOURCE.index('# The guest vold names, last before the guest framework starts'), at)
+        self.assertLess(SOURCE.index('( oneos_media_late; oneos_media_hold_done'), at)
+        self.assertLess(at, SOURCE.index('exec /data/zygote_exec'))
+        late = SOURCE[SOURCE.index('oneos_media_late() {\n'):SOURCE.index('# OneOS: pivot_root left')]
+        self.assertNotIn('oneos_storage_root_view', late)
+        self.assertEqual(SOURCE.count('\n                oneos_storage_root_view\n'), 1)
+
+    def run_waiter(self, snapshots):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            (root / 'mnt/user/0/emulated/0').mkdir(parents=True)
+            for i, snapshot in enumerate(snapshots):
+                (root / str(i)).write_text(snapshot.replace('{R}', d))
+            (root / 'mountinfo').write_text((root / '0').read_text())
+            (root / 'index').write_text('0')
+            bb = root / 'bb'
+            bb.write_text('#!/bin/sh\n'
+                          'if [ "$1" = sleep ]; then\n'
+                          '  i=$(cat "$R/index"); i=$((i+1)); echo "$i" > "$R/index"\n'
+                          '  [ ! -f "$R/$i" ] || cp "$R/$i" "$R/mountinfo"\n'
+                          '  exit 0\n'
+                          'fi\nexec "$@"\n')
+            bb.chmod(0o755)
+            start = SOURCE.index('oneos_storage_root_wait() {\n')
+            end = SOURCE.index('\n}\n', start) + 3
+            body = SOURCE[start:end].replace('/proc/self/mountinfo', d + '/mountinfo')
+            body = body.replace('"/mnt/user', '"' + d + '/mnt/user').replace(' -d /mnt/user', ' -d ' + d + '/mnt/user')
+            body += '\noneos_storage_root_view() { echo VIEW; }\noneos_storage_root_wait\n'
+            env = dict(os.environ, BB=str(bb), R=d, oneos_sv_wait_polls=str(len(snapshots)), oneos_sv_wait_interval='0')
+            r = subprocess.run(['sh', '-ec', body], env=env, capture_output=True, text=True, timeout=10)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            return r.stdout, int((root / 'index').read_text())
+
+    def test_waiter_needs_three_stable_polls(self):
+        changed = FUSE.replace('1 2 ', '3 2 ', 1)
+        out, polls = self.run_waiter(['', FUSE, FUSE, FUSE + FUSE, changed, changed, changed])
+        self.assertEqual(out, 'VIEW\n')
+        self.assertEqual(polls, 6)
+
+    def test_waiter_times_out_once(self):
+        out, polls = self.run_waiter(['', '', ''])
+        self.assertEqual(polls, 3)
+        self.assertEqual(out.count('[Pivoted Root] Root storage view skipped:'), 1)
+        self.assertNotIn('VIEW', out)
+
+    def run_start(self, enabled, private):
+        start = SOURCE.index('oneos_storage_root_start() {\n')
+        end = SOURCE.index('\n}\n', start) + 3
+        body = SOURCE[start:end] + '\noneos_storage_root_wait() { echo VIEW; }\noneos_storage_root_start\nwait\n'
+        r = subprocess.run(['sh', '-ec', body],
+                           env=dict(os.environ, ONEOS_GUEST_ROOT_STORAGE=enabled, oneos_sv_private=private),
+                           capture_output=True, text=True, timeout=10)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        return r.stdout
+
+    def test_disabled_starts_no_waiter(self):
+        out = self.run_start('0', '1')
+        self.assertIn('off (ONEOS_GUEST_ROOT_STORAGE=0)', out)
+        self.assertNotIn('VIEW', out)
+
+    def test_nonprivate_mount_tree_starts_no_waiter(self):
+        out = self.run_start('1', '0')
+        self.assertIn('mount tree is not private', out)
+        self.assertNotIn('VIEW', out)
+
+    def test_enabled_starts_one_waiter(self):
+        self.assertEqual(self.run_start('1', '1'), 'VIEW\n')
 
 
 if __name__ == '__main__':
