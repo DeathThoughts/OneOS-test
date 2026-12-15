@@ -7506,6 +7506,7 @@ if [ $HEAT_CAP = 1 ] || [ $GUEST_THERMAL_MAP = 1 ]; then
     # a12bf19e1931e81a): skin enters immediately and waits 3 readings (-2 C) to leave;
     # CPU needs 3 >= 82 C for L1, 4 >= 90 C for L2 (max), and 3 (-4 C) to leave.
     chl=0; slvl=0; clvl=0; sk_prev=''; sk_prev2=''; cpu_prev=0; cpu_prev2=0; cpu_prev3=0; hst=0
+    skin_seen=0; battery_fallback_logged=0; skin_src=''
     while true; do
         if [ -f $STAGE/data/oneos_rec_stop ] || [ ! -s $STAGE/guest_mntns ]; then
             [ \$lvl = 0 ] || full stopped
@@ -7514,27 +7515,35 @@ if [ $HEAT_CAP = 1 ] || [ $GUEST_THERMAL_MAP = 1 ]; then
             exit 0
         fi
         P=\$(pidof system_server | awk '{print \$1}')
-        th=''
-        [ -n \"\$P\" ] && th=\$(timeout 10 $BB nsenter -t \$P -m /system/bin/sh /data/oneos_genv.sh /system/bin/dumpsys thermalservice 2>/dev/null | sed -n '/^Current temperatures from HAL/,/^[^[:space:]]/p')
+        th=''; thermal_dump=''
+        if [ -n \"\$P\" ] && thermal_dump=\$(timeout 10 $BB nsenter -t \$P -m /system/bin/sh /data/oneos_genv.sh /system/bin/dumpsys thermalservice 2>/dev/null); then
+            th=\$(printf '%s\\n' \"\$thermal_dump\" | sed -n '/^Current temperatures from HAL/,/^[^[:space:]]/p')
+        fi
         sk=\$(echo \"\$th\" | sed -n 's/.*mValue=\([-0-9.]*\), mType=[0-9]*, mName=[Ss][Kk][Ii][Nn][A-Za-z0-9_-]*,.*/\1/p' | head -n 1)
         # ap: for the log only (see above); mName=AP exactly, not APU. ap_c: ', ap 49.6 C' or empty.
         ap=\$(echo \"\$th\" | sed -n 's/.*mValue=\([-0-9.]*\), mType=[0-9]*, mName=AP,.*/\1/p' | head -n 1)
         ap_c=\${ap:+, ap \$ap C}
-        # 0.5.73: the cap follows the hotter of the guest's skin sensor and the battery. A thermal HAL without a sensor
-        # named SKIN left sk empty and nothing capped at all, and on the Z Flip5 (tester 12-12) the battery went from
-        # 40.8 to 59.5 C in two minutes at 3 A while the skin sensor showed 47.6 C, so the cap stayed at 65 % and the
-        # guest's own battery guard powered the phone off.
-        # Fork: this loop reads the thermal HAL on every tick (no sample_therm gate as upstream's has), so the battery
-        # is compared on every tick too; the skin regex above takes upstream's SKIN* sensor names (case-insensitive).
-        _b=\$(cat /sys/class/power_supply/battery/temp 2>/dev/null)
-        case \"\$_b\" in ''|*[!0-9]*) ;; *) _bt=\$((_b / 10)).\$((_b % 10))
-            if [ -z \"\$sk\" ] || awk -v b=\"\$_bt\" -v s=\"\$sk\" 'BEGIN { exit !(b > s) }'; then
-                [ \"\${skin_src:-}\" = battery ] || echo \"\$(date +%T) battery \$_bt C is above the skin sensor (\${sk:-none}): the cap follows the battery\" >> \$F
-                skin_src=battery; sk=\$_bt
-            else
-                skin_src=skin
-            fi ;;
-        esac
+        # Galaxy S23 ColorOS (owner, 12-15): the battery reads 49.6 C in normal use, so using the
+        # hotter sensor would keep Curve B at level 3. Use SKIN whenever present and retain the
+        # existing hold on a missed read. Only a successful HAL report without a SKIN* sensor
+        # before any skin reading in this session can select the battery.
+        # The Z Flip5 report (12-12, battery 59.5 C, skin 47.6 C, charging at 3 A) is no longer
+        # caught by this performance cap when SKIN exists. The guest's own battery guard shut
+        # it down in that report; battery/host thermal protection is not changed here.
+        if [ -n \"\$sk\" ]; then
+            skin_seen=1
+            skin_src=skin
+        elif [ \"\$skin_seen\" = 0 ] && printf '%s\\n' \"\$th\" | grep -q '^Current temperatures from HAL' &&
+                ! printf '%s\\n' \"\$th\" | grep -qi 'mName=SKIN[A-Za-z0-9_-]*,'; then
+            _b=\$(cat /sys/class/power_supply/battery/temp 2>/dev/null)
+            case \"\$_b\" in ''|*[!0-9]*) ;; *) _bt=\$((_b / 10)).\$((_b % 10))
+                if [ \"\$battery_fallback_logged\" = 0 ]; then
+                    echo \"\$(date +%T) no skin sensor: the cap follows the battery\" >> \$F
+                    battery_fallback_logged=1
+                fi
+                skin_src=battery; sk=\$_bt ;;
+            esac
+        fi
         if [ -n \"\$sk\" ] && [ $GUEST_THERMAL_MAP = 1 ]; then
             [ \"\$P\" = \"\$lp\" ] || tl=-1
             lp=\$P

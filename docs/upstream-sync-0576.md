@@ -93,8 +93,13 @@ Conflicts (11 files):
 - `oneos_switch.sh`, the heat cap (**safety**). The fork's Curve B loop is
   kept, and upstream's change is fitted into it:
   - `SKIN*` sensor names are matched case-insensitively.
-  - The cap follows the battery when the battery is hotter than the skin
-    sensor (Z Flip5).
+  - Owner's decision (2026-12-15, Galaxy S23 ColorOS, battery 49.6 C):
+    the heat cap follows SKIN whenever present. The battery is only a
+    fallback after a successful HAL report without SKIN, and a missed
+    reading after SKIN has been seen never switches to the battery.
+    The Z Flip5 report (59.5 C battery, 47.6 C skin, charging at 3 A)
+    is no longer caught by the performance cap when SKIN exists; the
+    independent thermal and battery protections remain unchanged.
 
   The fork reads the sensors every tick, so upstream's `sample_therm` gate
   around the battery read is not used.
@@ -268,7 +273,7 @@ plus `HYPER_HK_A16`.
 **`oneos_switch.sh`, heat cap:**
 
 - Upstream's `if [ $sample_therm = 1 ]` gate and its indentation. The fork
-  reads every tick, and the battery-fallback lines are in, re-indented.
+  reads every tick; the battery fallback is narrowed to HALs without SKIN.
 - Upstream's form of the thermalservice `sk=` read. It is in, with the
   case-insensitive regex in the fork's loop.
 - The fork's old exact `mName=SKIN` regex, replaced by the case-insensitive
@@ -368,7 +373,8 @@ The APKs were built, not installed or run.
   0.5.74 audioserver stop.
 - The full dexopt step: the log shows "compiling all N apps", then
   "done (k of N compiled)", once per framework.
-- The heat cap on a phone whose battery runs hotter than its skin sensor.
+- The heat cap on a phone whose battery runs hotter than its skin sensor,
+  and the battery fallback on a HAL without SKIN (including missed reads).
 - On a HIDL fingerprint phone (not the owner's S23, which is AIDL): the
   guest's own prints in group 90, and that One UI's prints and PIN are
   unchanged after the return.
