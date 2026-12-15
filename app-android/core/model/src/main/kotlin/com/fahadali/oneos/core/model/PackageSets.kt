@@ -179,6 +179,7 @@ object PackageSets {
     const val ID_NOTHING_F8U = "nothing-f8u"
     const val ID_NOTHING_A = "nothing-a"
     const val ID_NOTHING_A_A16 = "nothing-a-a16"
+    const val ID_HYPER_HK_A16 = "hyper-hk-a16"
     const val ID_OXYGEN16 = "oxygen16"
     const val ID_ORIGINOS = "originos"
     const val ID_LINEAGE = "lineage"
@@ -1226,7 +1227,7 @@ object PackageSets {
      * too, against the One UI 9 rule (its BPF maps are One UI's loader's), as the experiment.
      */
     /** Sets only a tester build's profiles offer (no APK series packs them; a tester build packs every set). */
-    val TESTER_ONLY: Set<String> = setOf(ID_ONEUI95_A16, ID_X9U_IN_1105_A16, ID_EVOX_A16, ID_NOTHING_A_A16, ID_PIXEL18_A16, ID_LINEAGE_A16, ID_PIXELOS_A16, ID_INFINITYX_A16)
+    val TESTER_ONLY: Set<String> = setOf(ID_ONEUI95_A16, ID_X9U_IN_1105_A16, ID_EVOX_A16, ID_NOTHING_A_A16, ID_PIXEL18_A16, ID_LINEAGE_A16, ID_PIXELOS_A16, ID_INFINITYX_A16, ID_HYPER_HK_A16)
 
     val ONEUI95_A16 = ONEUI95.copy(
         id = ID_ONEUI95_A16,
@@ -1261,7 +1262,7 @@ object PackageSets {
 
     val X9U_IN_1105_A16 = X9U_IN_1105_SULTRA.copy(
         id = ID_X9U_IN_1105_A16,
-        sourceDir = "out/overlays_x9u_in_1105_a16_r14", // r9: O-Haptics and Auto-select 60-120 Hz in oplus-services (PR #456)
+        sourceDir = "out/overlays_x9u_in_1105_a16_r16", // r9: O-Haptics and Auto-select 60-120 Hz in oplus-services (PR #456)
         // A16 is a separate upstream payload; the fork wave files are not shipped in it.
         files = (X9U_IN_1105_SULTRA.files - CAM95.toSet()).filterNot {
             it.name in setOf("SystemUI_wave.dex", "OneOSWaveRepack.dex")
@@ -1498,7 +1499,27 @@ object PackageSets {
         approxBytes = 1_129_854_998L + 8_183_808L + 1_572L + 344L, // r7: OneOSSehTouch refresh (services_patched.jar); r6: SettingsGoogle_patched.apk with its classes3.dex appended (+8,183,808 B); r2: services_patched.jar with oneui_mmac_empty_signer.py (S22U: MMAC policy); r3: guards.txt comment no longer read as a guard line; r4: service-telecom_patched.jar; r5: tzdata_payload.img
     )
 
-    val ALL: List<PackageSet> = listOf(N6_GLOBAL_F8, N6_F8U, X9U_IN_1105_SULTRA, PIXEL_F8U, PIXEL_SULTRA, PIXEL_F8, PIXEL9_SULTRA, INFINITYX, HYPER_F8U, HYPER_HK, HYPER_POPSICLE, HYPER_MADRID, NOTHING_F8U, NOTHING_A, OXYGEN16, OXYGEN17_PAD, ORIGINOS, LINEAGE, LINEAGE_DM1Q, TWINTY_S23, PYB110_S23, ONEUI95, ONEUI95_F8, ONEUI95_A16, X9U_IN_1105_A16, NOTHING_A_A16, PIXELOS, EVOX, ANDROID18, PIXEL18, EVOX_A16, PIXEL18_A16, LINEAGE_A16, PIXELOS_A16, INFINITYX_A16)
+    /**
+     * 0.5.73 (owner 12-12: "Lets add hyperos for s22 series next"): HyperOS 4 Global on the S22s held on One UI 8
+     * ([Profiles.withHyperOsOnA16]), made by scripts/make-a16-set.sh from [HYPER_HK] r9 with the image's files pulled by
+     * scripts/image-pull.py (A16_SKIP=guest_prox_hover.py: Xiaomi's proximity controller has no 250 ms debounce). The
+     * image calls the nfcservices, npumanager, telephonycore and webapp initializers; it has no NFC module of its own,
+     * so nfcservices_payload.img is LineageOS's (AOSP, the same CP2A.260605.016 build). Untested.
+     */
+    val HYPER_HK_A16_OWN_PAYLOADS: List<String> = listOf("nfcservices", "npumanager", "telephonycore", "webapp")
+
+    val HYPER_HK_A16 = HYPER_HK.copy(
+        id = ID_HYPER_HK_A16,
+        sourceDir = "out/overlays_hyperos_hk_a16_r1",
+        files = (HYPER_HK.files - CAM95.toSet()) +
+            (A16_EXTRA_PAYLOADS + HYPER_HK_A16_OWN_PAYLOADS).map { PackageFile("${it}_payload.img", FileRole.APEX_PAYLOAD) }
+                .filter { it !in HYPER_HK.files } +
+            PackageFile(A17_CONNECTIVITY_NATIVE, FileRole.GUEST_FIX) + PackageFile("framework_patched_oneui8.jar", FileRole.GUARD_JAR) +
+            PackageFile("framework_patched_oneui85.jar", FileRole.GUARD_JAR),
+        approxBytes = 1_074_155_006L,
+    )
+
+    val ALL: List<PackageSet> = listOf(N6_GLOBAL_F8, N6_F8U, X9U_IN_1105_SULTRA, PIXEL_F8U, PIXEL_SULTRA, PIXEL_F8, PIXEL9_SULTRA, INFINITYX, HYPER_F8U, HYPER_HK, HYPER_POPSICLE, HYPER_MADRID, NOTHING_F8U, NOTHING_A, OXYGEN16, OXYGEN17_PAD, ORIGINOS, LINEAGE, LINEAGE_DM1Q, TWINTY_S23, PYB110_S23, ONEUI95, ONEUI95_F8, ONEUI95_A16, X9U_IN_1105_A16, NOTHING_A_A16, PIXELOS, EVOX, ANDROID18, PIXEL18, EVOX_A16, PIXEL18_A16, LINEAGE_A16, PIXELOS_A16, INFINITYX_A16, HYPER_HK_A16)
 
     fun byId(id: String, sets: List<PackageSet> = ALL): PackageSet? = sets.firstOrNull { it.id == id }
 }

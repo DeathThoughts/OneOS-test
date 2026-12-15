@@ -104,7 +104,7 @@ val packageSets: Map<String, Pair<File, List<String>>> = linkedMapOf(
     // Tester builds (oneui8test3): One UI 9.5 on One UI 8, the r10 files plus the image's own modules One UI 8 cannot lend (tethering among them).
     "oneui95-a16" to (File(repoRoot, "out/overlays_oneui95_a16_r11") to listOf("tethering_payload.img")),
     // ColorOS 17 on the S22s held on One UI 8 (0.5.51): the X9U IN set for One UI 8. Tethering stays One UI's.
-    "x9u-in-1105-a16" to (File(repoRoot, "out/overlays_x9u_in_1105_a16_r14") to listOf("tethering_payload.img", "OneOSWallpapersFoldGrid.apk")),
+    "x9u-in-1105-a16" to (File(repoRoot, "out/overlays_x9u_in_1105_a16_r16") to listOf("tethering_payload.img", "OneOSWallpapersFoldGrid.apk")),
     // Nothing OS 5 on the S22s held on One UI 8 (0.5.59, pull request #416 by ItsJustJoshDev). Tethering stays One UI's.
     "nothing-a-a16" to (File(repoRoot, "out/overlays_nothing_a_a16_r6") to listOf("tethering_payload.img")),
     // PixelOS 17 (0.5.35): the POCO F7 build for the ARMv8.2 Galaxy A series.
@@ -127,6 +127,8 @@ val packageSets: Map<String, Pair<File, List<String>>> = linkedMapOf(
     put("lineage-a16", File(repoRoot, "out/overlays_lineage_a16_r5") to listOf("tethering_payload.img", "cellbroadcast_payload.img"))
     put("pixelos-a16", File(repoRoot, "out/overlays_pixelos_a16_r5") to listOf("tethering_payload.img", "cellbroadcast_payload.img"))
     put("infinityx-a16", File(repoRoot, "out/overlays_infinityx_a16_r2") to listOf("tethering_payload.img", "cellbroadcast_payload.img"))
+    // 0.5.73 (owner 12-12): HyperOS 4 Global on the S22s held on One UI 8 (Profiles.withHyperOsOnA16).
+    put("hyper-hk-a16", File(repoRoot, "out/overlays_hyperos_hk_a16_r1") to listOf("tethering_payload.img"))
 }
 // The series downloads (0.4.25): -Poneos.series=<id> packs only the sets that
 // app-android/packages/series.txt lists for it (ApkSeries keeps the same lists,

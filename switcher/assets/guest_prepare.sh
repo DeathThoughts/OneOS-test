@@ -7553,7 +7553,7 @@ if [ "$BIO_GUARD" = 1 ]; then
     # them): OneOSSehTouch (patches/guest_seh_touch.py) lights the spot and tells Samsung's HAL of each touch, as One
     # UI does; without both every capture failed (A36). The marker is what it looks for.
     LFILE=$STAGE/data/system/oneos_fp_lhbm
-    rm -f "$LFILE"
+    rm -f "$LFILE" "$STAGE/data/system/oneos_fp_green"
     if grep -q '<SEC_FLOATING_FEATURE_LCD_CONFIG_LOCAL_HBM>1</SEC_FLOATING_FEATURE_LCD_CONFIG_LOCAL_HBM>' "$FF" 2>/dev/null &&
        grep -q '<SEC_FLOATING_FEATURE_BIOAUTH_CONFIG_FINGERPRINT_FEATURES>[^<]*optical' "$FF" 2>/dev/null &&
        [ -e /sys/class/lcd/panel/local_hbm ]; then
@@ -7571,6 +7571,17 @@ if [ "$BIO_GUARD" = 1 ]; then
         # fails harmlessly (logged). ONEOS_GUEST_FP_SEH_NOLHBM=0 turns it off.
         : > "$LFILE" && chown 1000:1000 "$LFILE" && chmod 644 "$LFILE" && $BB chcon u:object_r:system_data_file:s0 "$LFILE" 2>/dev/null
         echo "Guest biometrics: optical sensor without local HBM: Samsung's touch request and full brightness on each touch"
+        # 0.5.73 (S23 FE R3096: enrolment never advanced, the HAL never saw a finger): One UI lights such a sensor with
+        # the panel's own light circle (fp_green_circle 1/0) when SEC_FLOATING_FEATURE_LCD_CONFIG_SELFMASK_VERSION >= 1
+        # (FP_FEATURE_HW_LIGHT_SOURCE). OneOSSehTouch draws it at each touch where this marker is.
+        sm=$(sed -n 's/.*<SEC_FLOATING_FEATURE_LCD_CONFIG_SELFMASK_VERSION>\([0-9]*\)<.*/\1/p' /vendor/etc/floating_feature.xml "$FF" 2>/dev/null | head -n 1)
+        GFILE=$STAGE/data/system/oneos_fp_green
+        if [ "${sm:-0}" -ge 1 ] 2>/dev/null && [ -e /sys/class/lcd/panel/fp_green_circle ] && [ "${ONEOS_GUEST_FP_GREEN:-1}" = 1 ]; then
+            : > "$GFILE" && chown 1000:1000 "$GFILE" && chmod 644 "$GFILE" && $BB chcon u:object_r:system_data_file:s0 "$GFILE" 2>/dev/null
+            echo "Guest biometrics: the panel's light circle at each touch (self mask $sm, /sys/class/lcd/panel/fp_green_circle)"
+        else
+            echo "Guest biometrics: no panel light circle (self mask '${sm:-none}', fp_green_circle $([ -e /sys/class/lcd/panel/fp_green_circle ] && echo present || echo absent); panel: $(ls /sys/class/lcd/panel 2>/dev/null | tr '\n' ' ' | cut -c1-400))"
+        fi
     elif [ -f "$UFILE" ]; then
         echo "Guest biometrics: in-display sensor left to the guest (fingerprint features: '$(sed -n 's/.*<SEC_FLOATING_FEATURE_BIOAUTH_CONFIG_FINGERPRINT_FEATURES>\([^<]*\)<.*/\1/p' "$FF" 2>/dev/null | head -n 1)')"
     fi

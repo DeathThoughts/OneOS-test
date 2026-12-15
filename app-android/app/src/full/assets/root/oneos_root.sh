@@ -1074,6 +1074,11 @@ a17_on_a16_set() { # <profile> <image>
     if [ "$ONEOS_A17_ON_A16" = 1 ] && [ "$2" = nothingos5-asteroids ] && in_list "$1" "$S22_A16_PROFILES"; then
         echo nothing-a-a16; return 0
     fi
+    # 0.5.73 (owner 12-12: "Lets add hyperos for s22 series next"): HyperOS 4 Global with its One UI 8 set on the same
+    # S22s (Profiles.withHyperOsOnA16).
+    if [ "$ONEOS_A17_ON_A16" = 1 ] && [ "$2" = hyperos-hongkong ] && in_list "$1" "$S22_A16_PROFILES"; then
+        echo hyper-hk-a16; return 0
+    fi
     [ "$ONEOS_A17_ON_A16" = 1 ] && [ "$2" = oneui95-s948b ] && in_list "$1" "$A17_ON_A16_PROFILES" || return 1
     # 0.5.57 (One UI 9.5 beta 2): only on a One UI 8 phone (SDK 36), as Profiles.withOneUi95OnA16 with the app's
     # Experimental.hostSdk. A One UI 9 phone keeps the plain oneui95 set: the One UI 8 set's jars are still beta 1
@@ -1135,6 +1140,10 @@ set_files() {
         twinity-s23) echo "$SET_COMMON framework_patched.jar telephony-common_patched.jar libcamera_client_patched.so oplus-framework_patched.jar samcam_bar.tar ColorPanoramicSystemUI.apk SystemUI_wave.dex OneOSWaveRepack.dex OplusGestureUI_patched.apk OplusGestureUI_patched.apk.src_sha256" ;;
         pyb110-s23) echo "$SET_PYB ColorPanoramicSystemUI.apk SystemUI_wave.dex OneOSWaveRepack.dex OplusGestureUI_patched.apk OplusGestureUI_patched.apk.src_sha256" ;;
         hyper-hk) echo "$SET_HYPERHK framework_patched_oneui95.jar libcamera_client_patched_oneui95.so" ;;
+        # 0.5.73: HyperOS 4 Global on One UI 8 (the S22s): without the One UI 9.5 camera, with the image's Android 17
+        # modules One UI 8 cannot lend (nfcservices from the LineageOS image, HyperOS has none), its connectivity_native
+        # and the One UI 8 / 8.5 camera jars.
+        hyper-hk-a16) echo "$SET_HYPERHK conscrypt_payload.img devicelock_payload.img ipsec_payload.img media.swcodec_payload.img media_payload.img neuralnetworks_payload.img nfcservices_payload.img npumanager_payload.img os.statsd_payload.img profiling_payload.img resolv_payload.img scheduling_payload.img telephonycore_payload.img tzdata_payload.img uprobestats_payload.img uwb_payload.img webapp_payload.img tethering_connectivity_native_a17.so framework_patched_oneui8.jar framework_patched_oneui85.jar" ;;
         nothing-f8u) echo "$SET_NOTHING framework_patched_oneui95.jar libcamera_client_patched_oneui95.so" ;;
         nothing-a) echo "$SET_NOTHINGA" ;;
         # Nothing OS 5 on One UI 8 (0.5.59, pull request #416, the S22s): the nothing-a files, the image's Android 17
@@ -1182,6 +1191,7 @@ set_image() {
         twinity-s23) echo coloros17-twinity4c ;;
         pyb110-s23) echo coloros17-pyb110 ;;
         hyper-hk) echo hyperos-hongkong ;;
+        hyper-hk-a16) echo hyperos-hongkong ;;
         nothing-f8u) echo nothingos5-metroid ;;
         nothing-a) echo nothingos5-asteroids ;;
         nothing-a-a16) echo nothingos5-asteroids ;;
@@ -1535,6 +1545,8 @@ a17_on_a16() {
         pixel18-panther) in_list "${M_PROFILE:-${P_PROFILE:-}}" "$COLOROS_A16_PROFILES" ;;
         # 0.5.59 (pull request #416): Nothing OS 5 on the same S22s; its set reads the codes at runtime too.
         nothingos5-asteroids) in_list "${M_PROFILE:-${P_PROFILE:-}}" "$S22_A16_PROFILES" ;;
+        # 0.5.73: HyperOS 4 Global with its One UI 8 set (hyper-hk-a16) on the same S22s; it reads the codes at runtime too.
+        hyperos-hongkong) in_list "${M_PROFILE:-${P_PROFILE:-}}" "$S22_A16_PROFILES" ;;
         *) return 1 ;;
     esac
 }
