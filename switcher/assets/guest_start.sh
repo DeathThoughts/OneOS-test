@@ -28,7 +28,8 @@ oneos_media_share_off=0
 # name the cause (the root manager's busybox may lack nosymfollow, say).
 # Never names a file inside an album.
 oneos_media_why=
-"$BB" mount --make-rprivate / || oneos_media_why="mount --make-rprivate / failed"
+oneos_sv_private=1
+"$BB" mount --make-rprivate / || { oneos_sv_private=0; oneos_media_why="mount --make-rprivate / failed"; }
 # One UI's albums in ColorOS, read-only: the OneOS app's switch (Settings,
 # "One UI photos in ColorOS") makes this root-only directory and removes it
 # to turn sharing off; its album picker writes the unticked albums. Without
@@ -957,13 +958,17 @@ oneos_media_hold_log() {
 # /mnt/user/<user> over /storage in each app's namespace. ONEOS_GUEST_ROOT_STORAGE=0 leaves it out.
 oneos_storage_root_view() {
     [ "${ONEOS_GUEST_ROOT_STORAGE:-1}" = 1 ] || { echo "[Pivoted Root] Root storage view: off (ONEOS_GUEST_ROOT_STORAGE=$ONEOS_GUEST_ROOT_STORAGE)"; return 0; }
-    oneos_sv_fuse=$("$BB" awk '$5 == "/mnt/user/0/emulated" && $9 == "fuse" { n++ } END { print n + 0 }' /proc/self/mountinfo)
+    oneos_sv_fuse=$("$BB" awk '$5 == "/mnt/user/0/emulated" { for (i=7; i<NF; i++) if ($i == "-") { if ($(i+1) == "fuse") { n++; id=$1 } break } } END { print n + 0 }' /proc/self/mountinfo)
     if [ "$oneos_sv_fuse" != 1 ] || [ ! -d /mnt/user/0/emulated/0 ]; then
         echo "[Pivoted Root] Root storage view skipped: no single FUSE view at /mnt/user/0/emulated ($oneos_sv_fuse)"
         return 0
     fi
     if [ -L /storage ] || [ -L /storage/emulated ] || [ ! -d /storage/emulated ]; then
         echo "[Pivoted Root] Root storage view skipped: /storage/emulated is missing or a symlink"
+        return 0
+    fi
+    if [ -L /storage/self ] || { [ -e /storage/self ] && [ ! -d /storage/self ]; }; then
+        echo "[Pivoted Root] Root storage view: /storage/self is not a directory; /sdcard left as it is"
         return 0
     fi
     if "$BB" awk '$5 == "/storage/emulated" || $5 == "/storage/emulated/0" { f = 1 } END { exit !f }' /proc/self/mountinfo; then
@@ -974,15 +979,56 @@ oneos_storage_root_view() {
         echo "[Pivoted Root] Root storage view: binding /mnt/user/0/emulated onto /storage/emulated failed"
         return 0
     fi
-    if [ -L /storage/self ] || { [ -e /storage/self ] && [ ! -d /storage/self ]; }; then
-        echo "[Pivoted Root] Root storage view: /storage/self is not a directory; /sdcard left as it is"
-    elif [ -e /storage/self/primary ] || [ -L /storage/self/primary ]; then
+    if [ -e /storage/self/primary ] || [ -L /storage/self/primary ]; then
         echo "[Pivoted Root] Root storage view: /storage/self/primary already there"
     elif "$BB" mkdir -p /storage/self && "$BB" ln -s /storage/emulated/0 /storage/self/primary; then
         echo "[Pivoted Root] Root storage view: /storage/self/primary -> /storage/emulated/0 (/sdcard)"
     else
         echo "[Pivoted Root] Root storage view: /storage/self/primary could not be made"
     fi
+    return 0
+}
+
+# Galaxy S23 ColorOS (owner, 12-15): su's /sdcard was missing on boots
+# without the media opt-in. vold may not mount user 0 until the owner unlocks.
+# Wait in the guest mount namespace, never in the boot's foreground.
+oneos_storage_root_wait() {
+    oneos_sv_left=${oneos_sv_wait_polls:-600}
+    oneos_sv_prev=
+    oneos_sv_stable=0
+    oneos_sv_reason="no single FUSE view at /mnt/user/0/emulated"
+    while [ "$oneos_sv_left" -gt 0 ]; do
+        oneos_sv_id=$("$BB" awk '$5 == "/mnt/user/0/emulated" { for (i=7; i<NF; i++) if ($i == "-") { if ($(i+1) == "fuse") { n++; id=$1 } break } } END { if (n == 1) print id }' /proc/self/mountinfo)
+        if [ -n "$oneos_sv_id" ] && [ -d /mnt/user/0/emulated/0 ]; then
+            if [ "$oneos_sv_id" = "$oneos_sv_prev" ]; then
+                oneos_sv_stable=$((oneos_sv_stable + 1))
+            else
+                oneos_sv_stable=1
+            fi
+            oneos_sv_prev=$oneos_sv_id
+            if [ "$oneos_sv_stable" -ge 3 ]; then
+                oneos_storage_root_view
+                return 0
+            fi
+            oneos_sv_reason="FUSE view did not stay stable for three polls"
+        else
+            oneos_sv_prev=
+            oneos_sv_stable=0
+            oneos_sv_reason="no single FUSE view at /mnt/user/0/emulated with user 0 ready"
+        fi
+        oneos_sv_left=$((oneos_sv_left - 1))
+        "$BB" sleep "${oneos_sv_wait_interval:-3}"
+    done
+    echo "[Pivoted Root] Root storage view skipped: $oneos_sv_reason (wait timed out)"
+    return 0
+}
+
+oneos_storage_root_start() {
+    [ "${ONEOS_GUEST_ROOT_STORAGE:-1}" = 1 ] || { echo "[Pivoted Root] Root storage view: off (ONEOS_GUEST_ROOT_STORAGE=$ONEOS_GUEST_ROOT_STORAGE)"; return 0; }
+    # Do not propagate this guest mount to the host if making the tree private failed.
+    [ "$oneos_sv_private" = 1 ] || { echo "[Pivoted Root] Root storage view skipped: mount tree is not private"; return 0; }
+    # The parent opened takeover.log before pivot; inherit it instead of reopening a path.
+    ( cd / || exit 0; oneos_storage_root_wait ) </dev/null &
     return 0
 }
 
@@ -1038,7 +1084,6 @@ oneos_media_late() {
     # Started first, before any album is listed or published, and from /
     # so it never holds a hold dir; it never delays the publish.
     ( cd / 2>/dev/null; oneos_media_watch ) </dev/null &
-    oneos_storage_root_view
     echo "[Pivoted Root] Media prototype: the guest's vold built its storage views at $oneos_media_first_at, settled at $("$BB" date +%T): $oneos_media_bases"
 
     oneos_media_s=$("$BB" date +%s)
@@ -6184,6 +6229,8 @@ if [ -n "$oneos_media_tmp" ]; then
     # it is sent once, so this only covers a path that forgot it.
     ( oneos_media_late; oneos_media_hold_done "oneos_media_late ended without releasing it" ) </dev/null &
 fi
+# Root storage is independent of the media prototype; guest vold is already up.
+oneos_storage_root_start
 # OneOS: netd is already up with host sdk_full (36.0); now set sdk_full to match
 # the guest's ro.build.version.sdk so PackageManagerService does not abort on mismatch.
 _g_sdk_full=$(sed -n 's/^ro\.build\.version\.sdk_full=//p' /system/build.prop 2>/dev/null | tail -n 1)
