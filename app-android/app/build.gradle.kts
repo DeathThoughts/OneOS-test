@@ -79,7 +79,7 @@ val packageSets: Map<String, Pair<File, List<String>>> = linkedMapOf(
     // the signal poll and the image's payloads.
     "hyper-f8u" to (File(repoRoot, "out/overlays_hyperos_r29") to listOf("tethering_payload.img")),
     // HyperOS 4 Global (0.5.27): Xiaomi's global build OS4.0.5.0.XFRMIXM with Google apps (gmssystem payload). Tethering never mounts.
-    "hyper-hk" to (File(repoRoot, "out/overlays_hyperos_hk_r8") to listOf("tethering_payload.img")),
+    "hyper-hk" to (File(repoRoot, "out/overlays_hyperos_hk_r9") to listOf("tethering_payload.img")),
     "hyper-popsicle" to (File(repoRoot, "out/overlays_hyperos_popsicle_r1") to listOf("tethering_payload.img")),
     "hyper-madrid" to (File(repoRoot, "out/madrid-overlays") to listOf("tethering_payload.img")),
     // Nothing OS 5.0 (0.4.33), the Z Fold8 Ultra only: its chips need SVE/SME.
@@ -93,7 +93,7 @@ val packageSets: Map<String, Pair<File, List<String>>> = linkedMapOf(
     // LineageOS 24 (0.5.06, experimental): the OnePlus 15 nightly, on every phone that offers Infinity-X. No gmssystem
     // payload (One UI's Google apps are laid over the guest at session time). Tethering never mounts; its source-built
     // cellbroadcast module is left out like Infinity-X's.
-    "lineage" to (File(repoRoot, "out/overlays_lineage_r22") to listOf("tethering_payload.img", "cellbroadcast_payload.img")),
+    "lineage" to (File(repoRoot, "out/overlays_lineage_r23") to listOf("tethering_payload.img", "cellbroadcast_payload.img")),
     // LineageOS 24, Galaxy S23 build (untested), the base Galaxy S23 only: the lineage set's files for that image, left out alike.
     "lineage-dm1q" to (File(repoRoot, "out/overlays_lineage_dm1q_r1") to listOf("tethering_payload.img", "cellbroadcast_payload.img")),
     "twinity-s23" to (File(repoRoot, "out/overlays_twinity4c_r1") to listOf()),
@@ -104,28 +104,28 @@ val packageSets: Map<String, Pair<File, List<String>>> = linkedMapOf(
     // Tester builds (oneui8test3): One UI 9.5 on One UI 8, the r10 files plus the image's own modules One UI 8 cannot lend (tethering among them).
     "oneui95-a16" to (File(repoRoot, "out/overlays_oneui95_a16_r11") to listOf("tethering_payload.img")),
     // ColorOS 17 on the S22s held on One UI 8 (0.5.51): the X9U IN set for One UI 8. Tethering stays One UI's.
-    "x9u-in-1105-a16" to (File(repoRoot, "out/overlays_x9u_in_1105_a16_r13") to listOf("tethering_payload.img", "OneOSWallpapersFoldGrid.apk")),
+    "x9u-in-1105-a16" to (File(repoRoot, "out/overlays_x9u_in_1105_a16_r14") to listOf("tethering_payload.img", "OneOSWallpapersFoldGrid.apk")),
     // Nothing OS 5 on the S22s held on One UI 8 (0.5.59, pull request #416 by ItsJustJoshDev). Tethering stays One UI's.
     "nothing-a-a16" to (File(repoRoot, "out/overlays_nothing_a_a16_r6") to listOf("tethering_payload.img")),
     // PixelOS 17 (0.5.35): the POCO F7 build for the ARMv8.2 Galaxy A series.
-    "pixelos" to (File(repoRoot, "out/overlays_pixelos_onyx_r10") to listOf("tethering_payload.img", "cellbroadcast_payload.img")),
+    "pixelos" to (File(repoRoot, "out/overlays_pixelos_onyx_r11") to listOf("tethering_payload.img", "cellbroadcast_payload.img")),
     // Evolution X 12.4 (0.5.56): the Redmi Note 13 Pro 5G build for the Galaxy A36 (testing).
-    "evox" to (File(repoRoot, "out/overlays_evox_garnet_r6") to listOf("tethering_payload.img", "cellbroadcast_payload.img")),
+    "evox" to (File(repoRoot, "out/overlays_evox_garnet_r7") to listOf("tethering_payload.img", "cellbroadcast_payload.img")),
     // Android 18 Developer Preview (testing on the A36): Google's GSI with Google's apps.
-    "android18" to (File(repoRoot, "out/overlays_android18_r5") to listOf("tethering_payload.img", "cellbroadcast_payload.img")),
+    "android18" to (File(repoRoot, "out/overlays_android18_r6") to listOf("tethering_payload.img", "cellbroadcast_payload.img")),
     // Android 18 Developer Preview, Pixel 7 build (testing on the A36).
-    "pixel18" to (File(repoRoot, "out/overlays_pixel18_panther_r8") to listOf("tethering_payload.img", "cellbroadcast_payload.img")),
+    "pixel18" to (File(repoRoot, "out/overlays_pixel18_panther_r9") to listOf("tethering_payload.img", "cellbroadcast_payload.img")),
 ).apply {
     // 0.5.57 testing APK only (-Poneos.aospOnA16=true, below; owner 12-03: "add evox to s22 this build", "post a test apk
     // with EvoX in testing topic"): Evolution X on the S22s held on One UI 8, the evox r5 files for One UI 8
     // (scripts/make-a16-set.sh). Left out of every other build, so they neither list it nor need its files uploaded.
     // 0.5.69 (owner 12-11: "pixelOS, evoX and infinityX for OneUI 8 devices"): every build, with PixelOS, Infinity-X and
     // LineageOS for One UI 8 (Profiles.withAospOnA16, Profiles.AOSP_A16_PROFILES).
-    put("evox-a16", File(repoRoot, "out/overlays_evox_a16_r8") to listOf("tethering_payload.img", "cellbroadcast_payload.img"))
+    put("evox-a16", File(repoRoot, "out/overlays_evox_a16_r9") to listOf("tethering_payload.img", "cellbroadcast_payload.img"))
     // Pixel 18 with its One UI 8 set (0.5.62 tester APK on the S22s; every build from 0.5.64: Profiles.withPixel18OnA16).
-    put("pixel18-a16", File(repoRoot, "out/overlays_pixel18_a16_r8") to listOf("tethering_payload.img", "cellbroadcast_payload.img"))
-    put("lineage-a16", File(repoRoot, "out/overlays_lineage_a16_r4") to listOf("tethering_payload.img", "cellbroadcast_payload.img"))
-    put("pixelos-a16", File(repoRoot, "out/overlays_pixelos_a16_r4") to listOf("tethering_payload.img", "cellbroadcast_payload.img"))
+    put("pixel18-a16", File(repoRoot, "out/overlays_pixel18_a16_r9") to listOf("tethering_payload.img", "cellbroadcast_payload.img"))
+    put("lineage-a16", File(repoRoot, "out/overlays_lineage_a16_r5") to listOf("tethering_payload.img", "cellbroadcast_payload.img"))
+    put("pixelos-a16", File(repoRoot, "out/overlays_pixelos_a16_r5") to listOf("tethering_payload.img", "cellbroadcast_payload.img"))
     put("infinityx-a16", File(repoRoot, "out/overlays_infinityx_a16_r2") to listOf("tethering_payload.img", "cellbroadcast_payload.img"))
 }
 // The series downloads (0.4.25): -Poneos.series=<id> packs only the sets that
