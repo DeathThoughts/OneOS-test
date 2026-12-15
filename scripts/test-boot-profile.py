@@ -47,8 +47,9 @@ def cut(src, a, b):
 
 NOSYM = cut(PREP, 'no_symlink() {', '\n}\n') + '\n}\n'
 PREP_BLOCK = cut(PREP, 'PF_DIR="$STAGE/data/oneos_prof"\n', 'guarded_services="$STAGE/services_patched.jar"')
-# 0.5.71 runs the plain compile under nice (`nice -n 10 timeout 300 "$ODR" --compile`).
-START_BLOCK = cut(START, '    P=/data/oneos_prof\n', '    t0=$(date +%s)\n    nice -n 10 timeout 300 "$ODR" --compile')
+# Up to the plain compile's timer. Upstream 0.5.74 put its "--- before:" line (A26 R3179) between the timer and
+# the compile, which now runs only over an existing boot image.
+START_BLOCK = cut(START, '    P=/data/oneos_prof\n', '    t0=$(date +%s)\n    # What was there before this start')
 
 
 def shells():
