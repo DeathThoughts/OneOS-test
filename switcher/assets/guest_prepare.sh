@@ -11195,26 +11195,47 @@ while true; do
         # The 0.5.18-0.5.19 key (framework.jar and services.jar together) of a finished run counts as this one.
         okey=$(cat /system/framework/framework.jar /system/framework/services.jar 2>/dev/null | md5sum | cut -d' ' -f1)
         [ -n "$key" ] && [ "$(cat /data/oneos_dexopt.done 2>/dev/null)" = "$okey" ] && echo "$key" > /data/oneos_dexopt.done
-        if [ -n "$key" ] && [ "$(cat /data/oneos_dexopt.done 2>/dev/null)" != "$key" ]; then
+        # The mark is "<framework.jar md5> full2" (below): a phone holding an earlier mark compiles once more.
+        if [ -n "$key" ] && [ "$(cat /data/oneos_dexopt.done 2>/dev/null)" != "$key full2" ]; then
             # App by app, with its progress in a notification (owner: show that it is optimizing); the last one
             # says it is done and is swiped away (a shell notification cannot be withdrawn).
             # As the shell user: a notification root posts names the package "root" and the notification
             # service drops it ("Cannot fix notification ... NameNotFoundException: root"; A36 ColorOS and
             # Nothing OS, 0.5.19: the progress never showed).
+            # Fork, the fix of upstream 0.5.76's UI-dexopt step (S23 FE ColorOS R3361, F55 12-12: the package manager
+            # had not answered yet, the list was empty, the done mark was written anyway and ColorOS ran uncompiled,
+            # "laggy again") applied to this full step, which had the same flaw: the list is asked for up to 5 minutes
+            # (30 times, 10 s apart); still empty, the step is logged and skipped with no mark, and the next start
+            # tries again. The mark is written only after a run in which at least one compile succeeded, now as
+            # "<md5> full2", so a phone marked by an empty run compiles once more (compile skips up-to-date apps).
             ( note() { if [ -x /data/oneos_bin/busybox ]; then /data/oneos_bin/busybox setuidgid 2000 cmd notification post -S bigtext -t "$1" oneos_dexopt "$2"; else cmd notification post -S bigtext -t "$1" oneos_dexopt "$2"; fi > /dev/null 2>&1; }
-              pkgs=$(pm list packages 2>/dev/null | sed -n 's/^package://p')
+              n=0; pkgs=""
+              while [ $n -lt 30 ]; do
+                  pkgs=$(pm list packages 2>/dev/null | sed -n 's/^package://p')
+                  [ -n "$pkgs" ] && break
+                  n=$((n + 1)); sleep 10
+              done
+              if [ -z "$pkgs" ]; then
+                  echo "$(date) dexopt: the package manager gave no apps in 5 minutes, next start tries again" >> /data/app_storage.log
+                  exit 0
+              fi
               total=$(printf '%s\n' "$pkgs" | grep -c .)
               echo "$(date) dexopt: compiling all $total apps fully for this framework" >> /data/app_storage.log
               note "Optimizing apps for this system" "0 / $total · the phone may be warm and slower until it is done"
-              i=0; : > /data/oneos_dexopt.log
+              i=0; ok=0; : > /data/oneos_dexopt.log
               for p in $pkgs; do
                   i=$((i + 1))
-                  cmd package compile -m speed "$p" >> /data/oneos_dexopt.log 2>&1
+                  cmd package compile -m speed "$p" >> /data/oneos_dexopt.log 2>&1 && ok=$((ok + 1))
                   [ $((i % 5)) -eq 0 ] && note "Optimizing apps for this system" "$i / $total · the phone may be warm and slower until it is done"
               done
-              echo "$key" > /data/oneos_dexopt.done
-              note "Apps optimized ✓" "All $total apps are compiled for this system."
-              echo "$(date) dexopt: done" >> /data/app_storage.log ) < /dev/null > /dev/null 2>&1 &
+              if [ $ok -gt 0 ]; then
+                  echo "$key full2" > /data/oneos_dexopt.done
+                  note "Apps optimized ✓" "All $total apps are compiled for this system."
+                  echo "$(date) dexopt: done ($ok of $total compiled)" >> /data/app_storage.log
+              else
+                  note "Apps not optimized" "None of the $total apps compiled; OneOS tries again at the next start."
+                  echo "$(date) dexopt: none of the $total apps compiled, next start tries again" >> /data/app_storage.log
+              fi ) < /dev/null > /dev/null 2>&1 &
         fi
     fi
     # No net_fix.sh here: oneos_switch.sh's net_watch runs it from the host
