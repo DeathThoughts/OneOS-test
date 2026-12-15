@@ -31,14 +31,23 @@ CACHE="$STAGE/google_apps"
 say() { echo "Google apps: $*"; }
 # ColorOS sets (their guards.txt lists oplus-services_patched.jar) and HyperOS
 # sets (miui-services_patched.jar; the Xiaomi 18 Fold CN build has the same
-# GmsCore folder with only m and the same Play Store stub, in product). Pixel
+# GmsCore folder with only m and the same Play Store stub, in product) get
+# Play services and the Play Store when no gmssystem payload is staged. Pixel
 # sets present the image's own Play services (guest_prepare.sh GMS_WANT), and
 # so does a set with a gmssystem payload (Infinity-X, 0.4.27, which has OPPO's
-# jars too). Not when a launch hides Google services (ONEOS_GUEST_HIDE_GMS=1).
+# jars too: not selected). Not when a launch hides Google services
+# (ONEOS_GUEST_HIDE_GMS=1).
 # vivo OriginOS (vivo-services_patched.jar) presents Play services from its own
 # gmssystem payload (guest_prepare.sh GMS_WANT), but its Play Store is the same
 # 2022 CN stub without a launcher entry (F8U run 13: "Play Store missing"):
 # STORE_ONLY, One UI's Play Store over the stub and Play services left alone.
+# HyperOS sets with a gmssystem payload (Popsicle's set, which the Xiaomi 18
+# Pro Max China "hyper-madrid" image uses) take STORE_ONLY too: Play services
+# come from the payload, but the CN build's Play Store is the 2022 stub
+# (GooglePlayServicesUpdater 22.7.54) and its GmsCore holds only m, and no set
+# copied One UI's Play Store over it (Galaxy S23 SM-S911B, HyperOS 4 Madrid
+# no-debloat, 2026-12-14: Play Store missing, no google_apps copy). Global
+# images (Popsicle, Hong Kong) ship their own priv-app/Phonesky and keep it.
 STORE_ONLY=0
 # LineageOS (0.5.06, set "lineage"; the Galaxy S23 build's set "lineage-dm1q"
 # too): the image has no Google apps at all, no GmsCore folder to bind over
@@ -53,7 +62,7 @@ selected() {
         FULL=1
         return 0
     fi
-    if grep -q -E ' vivo-services_patched.jar$' "$STAGE/guards.txt" 2>/dev/null && [ -f "$STAGE/gmssystem_payload.img" ]; then
+    if grep -q -E ' (vivo|miui)-services_patched.jar$' "$STAGE/guards.txt" 2>/dev/null && [ -f "$STAGE/gmssystem_payload.img" ]; then
         STORE_ONLY=1
         return 0
     fi
@@ -330,6 +339,12 @@ prepare)
     [ -d "$store" ] && [ ! -L "$store" ] || store=
     if [ $STORE_ONLY = 1 ]; then
         [ -n "$store" ] || { say "the image has no Play Store stub next to GmsCore: its own Play Store stays"; exit 0; }
+        # A HyperOS global image (Popsicle, Hong Kong) has a real Play Store
+        # next to the stub: it is not replaced by One UI's.
+        if [ -d "${gms%/GmsCore}/Phonesky" ]; then
+            say "the image has its own Play Store (priv-app/Phonesky): it stays"
+            exit 0
+        fi
         chcon -R u:object_r:system_file:s0 "$CACHE/Phonesky" &&
             "$BB" mount --bind "$CACHE/Phonesky" "$store" &&
             "$BB" mount --make-private "$store" &&

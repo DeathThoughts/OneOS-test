@@ -15,6 +15,8 @@ EXTRACT = SOURCE[SOURCE.index('    for apk in "$new"/*.apk; do'):SOURCE.index(' 
 VERIFY = SOURCE[SOURCE.index('plain_tree() {'):SOURCE.index('# Copy <package>')]
 GUARDS = '# framework overlays built by scripts/make-overlays.sh with the storage, installd, power, sysrq, weaver, biometric, gatekeeper, pdb, apexd, appid15000 and nousers guards\n'
 COLOROS = GUARDS + '0' * 64 + '  oplus-services_patched.jar\n'
+HYPEROS = GUARDS + '0' * 64 + '  miui-services_patched.jar\n'
+ORIGINOS = GUARDS + '0' * 64 + '  vivo-services_patched.jar\n'
 
 
 class Snapshot(unittest.TestCase):
@@ -77,15 +79,18 @@ class Snapshot(unittest.TestCase):
 class Selection(unittest.TestCase):
     """Never a refusal: every case exits 0 and leaves no copy and no active marker."""
 
-    def run_script(self, mode, guards=COLOROS, packages='', env=None, pm_out=''):
+    def run_script(self, mode, guards=COLOROS, packages='', env=None, pm_out='', payload=False):
         t = tempfile.TemporaryDirectory(); self.addCleanup(t.cleanup)
         stage = Path(t.name) / 'stage'; (stage / 'data/system').mkdir(parents=True)
         (stage / 'guards.txt').write_text(guards)
         (stage / 'data/system/packages.list').write_text(packages)
         (stage / 'fold8_google/GmsCore').mkdir(parents=True)
+        if payload: (stage / 'gmssystem_payload.img').write_bytes(b'payload')
         tools = Path(t.name) / 'tools'; tools.mkdir()
-        (tools / 'pm').write_text('#!/bin/sh\nprintf "%s" "$PM_OUT"\n'); (tools / 'pm').chmod(0o755)
-        e = dict(os.environ, STAGE=str(stage), BB='/does/not/exist', PM_OUT=pm_out, PATH=f'{tools}:{os.environ["PATH"]}')
+        # Every package asked for goes to pm.log, next to the stage.
+        (tools / 'pm').write_text('#!/bin/sh\necho "$2" >> "$PM_LOG"\nprintf "%s" "$PM_OUT"\n'); (tools / 'pm').chmod(0o755)
+        e = dict(os.environ, STAGE=str(stage), BB='/does/not/exist', PM_OUT=pm_out, PM_LOG=str(Path(t.name) / 'pm.log'),
+                 PATH=f'{tools}:{os.environ["PATH"]}')
         e.update(env or {})
         r = subprocess.run(['/bin/sh', str(SCRIPT), mode], env=e, capture_output=True)
         self.assertEqual(0, r.returncode, r.stderr)
@@ -122,6 +127,92 @@ class Selection(unittest.TestCase):
     def test_prepare_without_a_checked_copy_adds_nothing(self):
         stage, out = self.run_script('prepare')
         self.assertIn('no copy from One UI', out)
+
+    def asked(self, stage):
+        log = stage.parent / 'pm.log'
+        return log.read_text().split() if log.exists() else []
+
+    def test_store_only_asks_for_the_play_store_alone(self):
+        # vivo OriginOS and HyperOS with a gmssystem payload (Galaxy S23
+        # SM-S911B, HyperOS 4 Madrid, 2026-12-14): Play services come from the
+        # payload, so only One UI's Play Store is copied.
+        for guards in [ORIGINOS, HYPEROS]:
+            stage, out = self.run_script('snapshot', guards=guards, payload=True)
+            self.assertEqual(['com.android.vending'], self.asked(stage), guards)
+            self.assertIn('com.android.vending is not installed in One UI', out)
+
+    def test_hyperos_without_payload_asks_for_play_services_first(self):
+        stage, out = self.run_script('snapshot', guards=HYPEROS)
+        self.assertEqual(['com.google.android.gms'], self.asked(stage))
+        self.assertIn('com.google.android.gms is not installed in One UI', out)
+
+    def test_vivo_without_payload_and_coloros_with_payload_do_nothing(self):
+        for guards in [ORIGINOS, COLOROS]:
+            for mode in ['snapshot', 'prepare']:
+                stage, out = self.run_script(mode, guards=guards, payload=guards is COLOROS)
+                self.assertEqual('', out, guards)
+                self.assertEqual([], self.asked(stage))
+
+
+class StoreOnlyPrepare(unittest.TestCase):
+    """prepare binds One UI's checked Play Store copy read-only over the CN stub,
+    and only there; an image with its own Play Store keeps it."""
+
+    def run_prepare(self, guards=HYPEROS, payload=True, own_store=False):
+        t = tempfile.TemporaryDirectory(); self.addCleanup(t.cleanup)
+        root = Path(t.name); stage = root / 'stage'; cache = stage / 'google_apps'
+        (stage / 'guards.txt').parent.mkdir(parents=True); (stage / 'guards.txt').write_text(guards)
+        if payload: (stage / 'gmssystem_payload.img').write_bytes(b'payload')
+        for name in ['GmsCore', 'Phonesky']:
+            (cache / name).mkdir(parents=True); (cache / name / 'base.apk').write_bytes(name.encode())
+            subprocess.run(['/bin/sh', '-ec', 'sha256sum ./base.apk > apk.sha256; : > native.sha256'], cwd=cache / name, check=True)
+        # The Xiaomi 18 Pro Max China layout: GmsCore holds only m, the Play
+        # Store is the 2022 stub next to it.
+        priv = stage / 'rootfs/system/product/priv-app'
+        (priv / 'GmsCore/m').mkdir(parents=True); (priv / 'GmsCore/m/module.apk').write_bytes(b'm')
+        (priv / 'GooglePlayServicesUpdater').mkdir(); (priv / 'GooglePlayServicesUpdater/GooglePlayServicesUpdater.apk').write_bytes(b'stub')
+        if own_store: (priv / 'Phonesky').mkdir(); (priv / 'Phonesky/Phonesky.apk').write_bytes(b'global')
+        installed = stage / 'data/app/~~abc/com.android.vending-1'; installed.mkdir(parents=True)
+        tools = root / 'tools'; tools.mkdir()
+        (tools / 'chcon').write_text('#!/bin/sh\nexit 0\n'); (tools / 'chcon').chmod(0o755)
+        bb = tools / 'bb'; bb.write_text('#!/bin/sh\necho "$*" >> "$BB_LOG"\n'); bb.chmod(0o755)
+        log = root / 'bb.log'
+        e = dict(os.environ, STAGE=str(stage), BB=str(bb), BB_LOG=str(log), PATH=f'{tools}:{os.environ["PATH"]}')
+        r = subprocess.run(['/bin/sh', str(SCRIPT), 'prepare'], env=e, capture_output=True, text=True)
+        self.assertEqual(0, r.returncode, r.stderr)
+        binds = [l for l in (log.read_text().splitlines() if log.exists() else []) if l.startswith('mount --bind ')]
+        self.assertEqual(b'stub', (priv / 'GooglePlayServicesUpdater/GooglePlayServicesUpdater.apk').read_bytes())
+        return stage, cache, priv, binds, r.stdout, installed
+
+    def test_hyperos_payload_binds_the_play_store_over_the_stub(self):
+        stage, cache, priv, binds, out, installed = self.run_prepare()
+        self.assertEqual([f'mount --bind {cache}/Phonesky {priv}/GooglePlayServicesUpdater'], binds)
+        self.assertIn("Phonesky from One UI -> system/product/priv-app/GooglePlayServicesUpdater (read-only; Play services from the image's payload)", out)
+        self.assertNotIn('GmsCore from One UI', out)
+        self.assertFalse(installed.exists())
+        self.assertFalse((cache / 'active').exists())
+        self.assertFalse((cache / 'GmsCore/m').exists())
+
+    def test_image_with_its_own_play_store_keeps_it(self):
+        stage, cache, priv, binds, out, installed = self.run_prepare(own_store=True)
+        self.assertEqual([], binds)
+        self.assertIn('the image has its own Play Store (priv-app/Phonesky): it stays', out)
+        self.assertNotIn('from One UI ->', out)
+        self.assertTrue(installed.exists())
+        self.assertEqual(b'global', (priv / 'Phonesky/Phonesky.apk').read_bytes())
+
+    def test_vivo_payload_binds_the_play_store_too(self):
+        stage, cache, priv, binds, out, installed = self.run_prepare(guards=ORIGINOS)
+        self.assertEqual([f'mount --bind {cache}/Phonesky {priv}/GooglePlayServicesUpdater'], binds)
+
+    def test_hyperos_without_payload_is_unchanged(self):
+        stage, cache, priv, binds, out, installed = self.run_prepare(payload=False)
+        self.assertEqual([f'mount --bind {cache}/GmsCore {priv}/GmsCore',
+                          f'mount --bind {cache}/Phonesky {priv}/GooglePlayServicesUpdater'], binds)
+        self.assertIn('GmsCore from One UI -> system/product/priv-app/GmsCore (read-only)', out)
+        self.assertIn('Phonesky from One UI -> system/product/priv-app/GooglePlayServicesUpdater (read-only)', out)
+        self.assertTrue((cache / 'active').exists())
+        self.assertEqual(b'm', (cache / 'GmsCore/m/module.apk').read_bytes())
 
 
 
