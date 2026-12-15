@@ -371,6 +371,8 @@ patch payloads and issue reporting.
 - smali/dexlib2, AndroidX, Kotlin, Guava, ZXing and others: the full list with
   licenses is in [CREDITS.md](CREDITS.md).
 
+**Everyone else who sent fixes, phone support and translations: [all contributors](docs/contributors.md).**
+
 Not affiliated with Samsung, Google, OPPO, OnePlus, Project Infinity-X or the LineageOS project.
 Galaxy and One UI are trademarks of Samsung Electronics; Android and Pixel of Google LLC; ColorOS of
 OPPO; LineageOS of LineageOS LLC.

@@ -262,6 +262,7 @@ profile_info() {
         a24) echo "SM-A245 a24 MT6789 bar" ;;
         a25) echo "SM-A256 a25x s5e8825 bar" ;;
         a33) echo "SM-A336 a33x s5e8825 bar" ;;
+        m33-5g) echo "SM-M336 m33x s5e8825 bar" ;;
         a34) echo "SM-A346 a34x MT6877 bar" ;;
         a53) echo "SM-A536 a53x s5e8825 bar" ;;
         e55) echo "SM-E556 m55xq SM7450 bar" ;;
@@ -868,6 +869,7 @@ profile_set() {
         "a24 oxygenos16-cph2745") echo oxygen16 ;;
         "a25 oxygenos16-cph2745") echo oxygen16 ;;
         "a33 oxygenos16-cph2745") echo oxygen16 ;;
+        "m33-5g oxygenos16-cph2745") echo oxygen16 ;;
         "a34 oxygenos16-cph2745") echo oxygen16 ;;
         "a53 oxygenos16-cph2745") echo oxygen16 ;;
         "e55 oxygenos16-cph2745") echo oxygen16 ;;
@@ -1039,14 +1041,16 @@ profile_set() {
 # (oneui8test5: the A35 34c9856c on One UI 8 got the plain set; profile_set asks this list first), as
 # Profiles.withOneUi95OnA16 offers it. A list, not rows of the table, so the table stays exactly what a normal build's
 # app offers (StageAuditTest checks both).
-A17_ON_A16_PROFILES="gta9 gta9wifi a06 a07-5g a24 a25 a33 a53 e55 s-fe-9925 s-fe-8450 s-plus-9925 s-ultra-9925 s-ultra-8450 s-ultra-8450-jp s-8450 m55s s-9925 a16-mtk a15-5g flip8 a36 a27 s-8650 s-plus-8650 f7 s-ultra-8850 s-plus-8850 s-8850 s-8850-jp s-plus-9965 s-9965 s-ultra-8750 s-plus-8750 s-8750 s-8750-jp s-ultra-8650 s-8550 s-plus-8550 flip7 a56 a57 s-ultra-8550 flip6 s-9945 flip5 f6 f5 f4 a07 s-edge-8750 s-fe-9945 a26 a35 a54 a16-4g a16-s166 a17 a16 a17-5g m17-5g a34 a15 flip7-fe a55 a37 s25-fe s26-fe s-plus-9945 s-ultra-8550-jp s-8550-jp m35 m36 s-plus-8450 tab-s9-fe tab-s9-fe-5g tab-s9 tab-s9-ultra tab-s9-fe-plus tab-s10-fe tab-s10-fe-wifi tab-s10-fe-plus-wifi tab-s11 tab-s11-ultra tab-s11-ultra-5g tab-s12-ultra s-8450-jp s-8450-dcm s-ultra-8450-dcm tab-s10-lite tab-s10-lite-5g"
+A17_ON_A16_PROFILES="gta9 gta9wifi a06 a07-5g a24 a25 a33 m33-5g a53 e55 s-fe-9925 s-fe-8450 s-plus-9925 s-ultra-9925 s-ultra-8450 s-ultra-8450-jp s-8450 m55s s-9925 a16-mtk a15-5g flip8 a36 a27 s-8650 s-plus-8650 f7 s-ultra-8850 s-plus-8850 s-8850 s-8850-jp s-plus-9965 s-9965 s-ultra-8750 s-plus-8750 s-8750 s-8750-jp s-ultra-8650 s-8550 s-plus-8550 flip7 a56 a57 s-ultra-8550 flip6 s-9945 flip5 f6 f5 f4 a07 s-edge-8750 s-fe-9945 a26 a35 a54 a16-4g a16-s166 a17 a16 a17-5g m17-5g a34 a15 flip7-fe a55 a37 s25-fe s26-fe s-plus-9945 s-ultra-8550-jp s-8550-jp m35 m36 s-plus-8450 tab-s9-fe tab-s9-fe-5g tab-s9 tab-s9-ultra tab-s9-fe-plus tab-s10-fe tab-s10-fe-wifi tab-s10-fe-plus-wifi tab-s11 tab-s11-ultra tab-s11-ultra-5g tab-s12-ultra s-8450-jp s-8450-dcm s-ultra-8450-dcm tab-s10-lite tab-s10-lite-5g"
 # The S22s held on One UI 8 and the A24: Nothing OS 5 and the Evolution X testing APK (Profiles.S22_A16_PROFILES).
 S22_A16_PROFILES="s-9925 s-8450 s-plus-9925 s-plus-8450 s-ultra-9925 s-ultra-8450 s-ultra-8450-jp s-8450-jp s-8450-dcm s-ultra-8450-dcm a24"
 # ColorOS 17 (Find X9 Ultra IN) and Pixel 18 with their One UI 8 sets on the phones held on One UI 8.0/8.5 (0.5.51 the S22s,
 # 0.5.64 the S23 FE, A06, A07 5G, A25, A33, A53 and E55 too), as Profiles.withColorOsOnA16 and Profiles.withPixel18OnA16.
-COLOROS_A16_PROFILES="s-9925 s-8450 s-plus-9925 s-plus-8450 s-ultra-9925 s-ultra-8450 s-ultra-8450-jp s-8450-jp s-8450-dcm s-ultra-8450-dcm a24 s-fe-9925 s-fe-8450 a06 a07-5g a25 a33 a53 e55 m55s gta9 gta9wifi"
+COLOROS_A16_PROFILES="s-9925 s-8450 s-plus-9925 s-plus-8450 s-ultra-9925 s-ultra-8450 s-ultra-8450-jp s-8450-jp s-8450-dcm s-ultra-8450-dcm a24 s-fe-9925 s-fe-8450 a06 a07-5g a25 a33 m33-5g a53 e55 m55s gta9 gta9wifi"
+# HyperOS 4 Global with its One UI 8 set (Profiles.HYPEROS_A16_PROFILES): the S22s and the A24, and from 0.5.75 the S23 FE.
+HYPEROS_A16_PROFILES="$S22_A16_PROFILES s-fe-9925 s-fe-8450"
 # 0.5.69: the same phones without the Tab A9s, for the AOSP-family systems' One UI 8 sets (Profiles.AOSP_A16_PROFILES).
-AOSP_A16_PROFILES="s-9925 s-8450 s-plus-9925 s-plus-8450 s-ultra-9925 s-ultra-8450 s-ultra-8450-jp s-8450-jp s-8450-dcm s-ultra-8450-dcm a24 s-fe-9925 s-fe-8450 a06 a07-5g a25 a33 a53 e55 m55s"
+AOSP_A16_PROFILES="s-9925 s-8450 s-plus-9925 s-plus-8450 s-ultra-9925 s-ultra-8450 s-ultra-8450-jp s-8450-jp s-8450-dcm s-ultra-8450-dcm a24 s-fe-9925 s-fe-8450 a06 a07-5g a25 a33 m33-5g a53 e55 m55s"
 a17_on_a16_set() { # <profile> <image>
     # PR #482 explicitly pairs Pixel 18 with the One UI 8 set on both Tab A9 profiles; keep this target-scoped rather than enabling all tester pairs.
     if [ "$2" = pixel18-panther ] && { [ "$1" = gta9 ] || [ "$1" = gta9wifi ]; }; then
@@ -1073,6 +1077,11 @@ a17_on_a16_set() { # <profile> <image>
     # 0.5.59 (pull request #416): Nothing OS 5 with its One UI 8 set on the same S22s (Profiles.withNothingOnA16).
     if [ "$ONEOS_A17_ON_A16" = 1 ] && [ "$2" = nothingos5-asteroids ] && in_list "$1" "$S22_A16_PROFILES"; then
         echo nothing-a-a16; return 0
+    fi
+    # 0.5.73 (owner 12-12: "Lets add hyperos for s22 series next"): HyperOS 4 Global with its One UI 8 set on the same
+    # S22s (Profiles.withHyperOsOnA16).
+    if [ "$ONEOS_A17_ON_A16" = 1 ] && [ "$2" = hyperos-hongkong ] && in_list "$1" "$HYPEROS_A16_PROFILES"; then
+        echo hyper-hk-a16; return 0
     fi
     [ "$ONEOS_A17_ON_A16" = 1 ] && [ "$2" = oneui95-s948b ] && in_list "$1" "$A17_ON_A16_PROFILES" || return 1
     # 0.5.57 (One UI 9.5 beta 2): only on a One UI 8 phone (SDK 36), as Profiles.withOneUi95OnA16 with the app's
@@ -1135,6 +1144,10 @@ set_files() {
         twinity-s23) echo "$SET_COMMON framework_patched.jar telephony-common_patched.jar libcamera_client_patched.so oplus-framework_patched.jar samcam_bar.tar ColorPanoramicSystemUI.apk SystemUI_wave.dex OneOSWaveRepack.dex OplusGestureUI_patched.apk OplusGestureUI_patched.apk.src_sha256" ;;
         pyb110-s23) echo "$SET_PYB ColorPanoramicSystemUI.apk SystemUI_wave.dex OneOSWaveRepack.dex OplusGestureUI_patched.apk OplusGestureUI_patched.apk.src_sha256" ;;
         hyper-hk) echo "$SET_HYPERHK framework_patched_oneui95.jar libcamera_client_patched_oneui95.so" ;;
+        # 0.5.73: HyperOS 4 Global on One UI 8 (the S22s): without the One UI 9.5 camera, with the image's Android 17
+        # modules One UI 8 cannot lend (nfcservices from the LineageOS image, HyperOS has none), its connectivity_native
+        # and the One UI 8 / 8.5 camera jars.
+        hyper-hk-a16) echo "$SET_HYPERHK conscrypt_payload.img devicelock_payload.img ipsec_payload.img media.swcodec_payload.img media_payload.img neuralnetworks_payload.img nfcservices_payload.img npumanager_payload.img os.statsd_payload.img profiling_payload.img resolv_payload.img scheduling_payload.img telephonycore_payload.img tzdata_payload.img uprobestats_payload.img uwb_payload.img webapp_payload.img tethering_connectivity_native_a17.so framework_patched_oneui8.jar framework_patched_oneui85.jar" ;;
         nothing-f8u) echo "$SET_NOTHING framework_patched_oneui95.jar libcamera_client_patched_oneui95.so" ;;
         nothing-a) echo "$SET_NOTHINGA" ;;
         # Nothing OS 5 on One UI 8 (0.5.59, pull request #416, the S22s): the nothing-a files, the image's Android 17
@@ -1182,6 +1195,7 @@ set_image() {
         twinity-s23) echo coloros17-twinity4c ;;
         pyb110-s23) echo coloros17-pyb110 ;;
         hyper-hk) echo hyperos-hongkong ;;
+        hyper-hk-a16) echo hyperos-hongkong ;;
         nothing-f8u) echo nothingos5-metroid ;;
         nothing-a) echo nothingos5-asteroids ;;
         nothing-a-a16) echo nothingos5-asteroids ;;
@@ -1535,6 +1549,8 @@ a17_on_a16() {
         pixel18-panther) in_list "${M_PROFILE:-${P_PROFILE:-}}" "$COLOROS_A16_PROFILES" ;;
         # 0.5.59 (pull request #416): Nothing OS 5 on the same S22s; its set reads the codes at runtime too.
         nothingos5-asteroids) in_list "${M_PROFILE:-${P_PROFILE:-}}" "$S22_A16_PROFILES" ;;
+        # 0.5.73: HyperOS 4 Global with its One UI 8 set (hyper-hk-a16) on the same S22s; it reads the codes at runtime too.
+        hyperos-hongkong) in_list "${M_PROFILE:-${P_PROFILE:-}}" "$HYPEROS_A16_PROFILES" ;;
         *) return 1 ;;
     esac
 }
@@ -1601,6 +1617,8 @@ check_files() { # <names>
             # fit_guest_panel); it outlives an in-place return like the feeder.
             # oneos_switch.sh writes it for the guest panel's own shape at every switch
             guest_panel_fit.sh) ;;
+            # 0.5.75 (A26 Exynos: "Update" on every start): oneos_switch.sh writes these at every switch as well
+            oneos_exynos_steady.sh|oneos_uxboost.sh|oneos_colormode.sh|oneos_aodfp.sh|oneos_aodzone.sh) ;;
             *_patched*|*_payload.img|*.apk|*.jar|*.so|*.sh|*.tar|Fold8AngleRelay.dex|SystemUI_wave.dex|OneOSWaveRepack.dex|zygote_exec|oneos_btaudio|oneos_essential_key|socket_exec|clean_apex_info_list.xml|oneui_floating_add.txt|oneos-*)
                 in_list "$n" "$1" || refuse "$n is in the stage but was not prepared (left from an older stage)" ;;
         esac

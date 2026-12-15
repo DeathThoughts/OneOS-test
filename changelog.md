@@ -1365,3 +1365,58 @@ service keeps everyone's fingerprints in one list); these phones now always use 
 systems, which can never remove them. **Fingerprint on the Galaxy A34**: where OneOS drives the backlight itself, the screen
 now goes to full brightness under the finger (it stayed dark and every scan was too poor). New, untested: **Galaxy M17
 5G** (SM-M176B), with the Galaxy A17 5G's systems.
+
+New in 0.5.72 (small fixes, **testing required** on the phones named): **the brightness slider works again where OneOS
+drives the backlight itself** (Galaxy A34 and the other Galaxy A phones with that panel, in ColorOS and OxygenOS):
+Android 17 reports the screen state twice and OneOS read the second, empty one, so it never
+passed the slider on to the panel; fixed and checked in ColorOS on the A36, **testing required on the A34**. **Galaxy A34
+fingerprint**: full brightness under the finger now in the One UI 9 systems too (0.5.71 had it only in the One UI 8
+ones), **testing required**. **Phones with Samsung's older fingerprint service** (S23 FE, S22s, F55/E55, M55s, A52s,
+S26+): each system enrols its own fingerprints again, in a separate list next to One UI's (as Secure Folder does),
+so One UI's can never be touched; fingerprints added in a system before 0.5.72 have to be added again there once,
+**testing required on the S23 FE**.
+
+New in 0.5.73: **HyperOS 4 on the Galaxy S22, S22+ and S22 Ultra** (One UI 8). HyperOS called a kernel function the
+S22's kernel doesn't have, so it froze on its first setup page with touch dead; OneOS now redirects that call to an
+older one (boots on the S22 Ultra and S22). Its brightness was very low with the slider dead (no brightness curve
+for Samsung's panel on a kernel without overlayfs); fixed and confirmed. The torch tile turns the torch on with a
+tap (only its long-press menu did), **testing required**. Face unlock and Bluetooth audio don't work there yet.
+**NFC in the AOSP systems and HyperOS on the S22s**: the NFC service crashed thousands of times a session for a
+missing permission; fixed, **testing required**. **Fingerprint on the Galaxy A34 and S23 FE (ColorOS)**: OneOS
+draws the bright white circle under the finger that One UI draws to light the sensor; add your fingerprint again
+inside ColorOS, **testing required**. **Heat limiter**: it also watches the battery temperature now, not only the
+skin sensor (the Galaxy Z Flip5 ran hot without it stepping in), **testing required**.
+
+New in 0.5.74: **QR scanners and old-style camera apps in ColorOS and OxygenOS** showed a black viewfinder (the
+camera request lost the app's name and One UI's camera service refused it); fixed, confirmed on the Galaxy A36.
+**Fingerprint spot on phones with Samsung's older fingerprint service** (F55, S23 FE, S22s; ColorOS): ColorOS put
+the target about 580 px above the real sensor; it now uses the sensor's place, **testing required**. **ColorOS on
+MediaTek Galaxy As**: the location app's crash loop (a MediaTek geofence service, now off) and a black screen at the
+brightness slider, both fixed, **testing required**. **HyperOS on the Galaxy A56 and OriginOS on the S26 (Exynos)**
+stuck at the logo, fixed, **testing required**. **Sound in Pixel 18 on the S24 Ultra** and **Back to One UI on the
+Galaxy E55** (failsafe restart), fixed, **testing required**. The A26's first start compiles once instead of twice,
+and ColorOS's performance service is declared again.
+
+New in 0.5.75: **Fingerprint on phones with Samsung's older fingerprint service** (F55/E55, S23 FE, S22s): OneOS
+now tells the sensor about the finger the way One UI does, so it captures; confirmed in ColorOS on the F55, and the
+same fix is in HyperOS, Pixel 18, Evolution X, LineageOS, PixelOS and Nothing OS on these phones, **testing
+required**. On the F55 the screen also goes to full brightness while the finger is on the sensor (it only read at
+full brightness before), **testing required**. On the S23 FE the white circle is drawn at the sensor's measured
+place and lights again, **testing required**. **HyperOS 4 Global on the Galaxy S23 FE** (One UI 8), **testing
+required**. **Screen lock in the Pixel systems on the Galaxy Z Fold8 and S Ultra**: every PIN was refused; fixed,
+**testing required**. **"Update" after every return** (Galaxy A26 and other Exynos phones, and some Pixel 18 and
+ColorOS sessions): files OneOS writes during a session made the app think its files had changed; fixed. **ColorOS on
+the Galaxy S23**: apps you remove stay removed, and Bluetooth audio, from AurelioMo's pull request, **testing
+required**. **One UI systems**: Samsung's sound engine when the system's own differs from the phone's, and Motion
+smoothness set to Standard stays at 60 Hz, from nafta121's pull requests, **testing required**. Back to One UI
+finishes faster. **ColorOS on Snapdragon Galaxies** shows the right chip name in About device. **Languages**:
+Simplified and Traditional Chinese (CuteCatGYH) and Turkish (kyoyacchi), and an updated Russian translation. Free up
+space lists the old copies again after another OneOS job ends.
+
+New in 0.5.76: **ColorOS lag after updating** (S23 FE and others): after an update OneOS re-optimizes ColorOS's
+launcher, SystemUI and Settings once; on some phones that ran before the system could list its apps, found nothing,
+and still counted as done, so apps opened and closed slowly. It now waits for the system and runs once more on every
+phone where it was skipped. **Wired headphones in LineageOS and other AOSP systems on MediaTek Galaxies** (A15 and
+similar): the 3.5 mm jack was never detected; fixed from the second start after updating, **testing required**.
+**Fingerprint brightness on the S23 FE** where the brightness bridge hands the screen to the system, **testing
+required**. **Galaxy M33 5G** (One UI 8): the A33's systems, **testing required**.

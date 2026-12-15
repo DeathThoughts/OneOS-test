@@ -783,9 +783,14 @@ for c in /data/adb/ksu/bin/busybox /data/adb/ap/bin/busybox /data/adb/magisk/bus
 done
 n=0
 while [ $n -lt 10 ] && grep -q " $STAGE_ROOT/" /proc/mounts; do
-    awk -v r="$STAGE_ROOT" 'index($2, r "/") == 1 {print $2}' /proc/mounts | sort -r | while read -r m; do
-        umnt -l "$m" || true
-    done
+    if [ $n -lt 2 ] && [ -n "$BB" ] && echo / | "$BB" xargs -n 1 true 2>/dev/null; then
+        # Batches of 64 on the first two passes (much faster than one process per mount); the later passes go one by one.
+        awk -v r="$STAGE_ROOT" 'index($2, r "/") == 1 {print $2}' /proc/mounts | sort -r | "$BB" xargs -n 64 "$BB" umount -l 2>/dev/null || true
+    else
+        awk -v r="$STAGE_ROOT" 'index($2, r "/") == 1 {print $2}' /proc/mounts | sort -r | while read -r m; do
+            umnt -l "$m" || true
+        done
+    fi
     n=$((n + 1))
 done
 echo "Mounts left under $STAGE_ROOT: $(grep -c " $STAGE_ROOT/" /proc/mounts)"
@@ -1406,6 +1411,21 @@ LHBM=/sys/class/lcd/panel/local_hbm
 if [ -f "$LHBM" ] && [ ! -L "$LHBM" ]; then
     v=$(cat "$LHBM" 2>/dev/null)
     case "$v" in 1|2) echo 0 > "$LHBM" 2>/dev/null && echo "Return: local HBM was $v (fingerprint spot left on by the guest): off" ;; esac
+    # 0.5.73: owner and mode as One UI had them (oneos_switch.sh gave the node to the system user for the guest).
+    if [ -s "$S/host_lhbm_owner" ]; then
+        read -r lo lm < "$S/host_lhbm_owner"
+        chown "$lo" "$LHBM" 2>/dev/null && chmod "$lm" "$LHBM" 2>/dev/null &&
+            echo "Return: local HBM owner/mode back to $lo $lm" && rm -f "$S/host_lhbm_owner"
+    fi
+fi
+GREEN=/sys/class/lcd/panel/fp_green_circle
+if [ -f "$GREEN" ] && [ ! -L "$GREEN" ]; then
+    [ "$(cat "$GREEN" 2>/dev/null)" = 1 ] && echo 0 > "$GREEN" 2>/dev/null && echo "Return: the panel's fingerprint light circle was on: off"
+    if [ -s "$S/host_green_owner" ]; then
+        read -r go gm < "$S/host_green_owner"
+        chown "$go" "$GREEN" 2>/dev/null && chmod "$gm" "$GREEN" 2>/dev/null &&
+            echo "Return: light circle owner/mode back to $go $gm" && rm -f "$S/host_green_owner"
+    fi
 fi
 # 0.5.57: the battery driver's screen state back to on (guest_start writes the guest's screen off/on there for the
 # charging limits). One UI comes back with its screen on and writes it again only at its next change.
@@ -1656,9 +1676,14 @@ while [ $t -lt 60 ]; do
     # Two pids: a child system_server forked and has not exec'd yet; ask again.
     ss=$(pidof system_server); case "$ss" in *" "*) ss="" ;; esac
     [ -n "$ss" ] && break
+    # A zygote still "stopping" at the start above ignored ctl.start and then stayed stopped (E55 1f8f34ac 12-13: the
+    # failsafe rebooted the phone 60 s later): started again once init has it stopped.
+    case "$(getprop init.svc.zygote)" in
+        stopped|"") setprop ctl.start zygote; say "One UI's zygote was stopped after $t s: started again" ;;
+    esac
     sleep 1; t=$((t + 1))
 done
-[ -n "$ss" ] || failsafe "One UI's system_server did not start in 60 s"
+[ -n "$ss" ] || failsafe "One UI's system_server did not start in 60 s (zygote: $(getprop init.svc.zygote))"
 say "One UI's system_server $ss"
 t=0; up=0
 while :; do

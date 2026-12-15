@@ -2019,6 +2019,41 @@ if [ -w "$LHBM" ]; then
     v=$(cat "$LHBM" 2>/dev/null)
     case "$v" in 0|'') ;; *) echo 0 > "$LHBM" 2>/dev/null; echo "Panel local HBM was $v at the switch (One UI's fingerprint wait): now $(cat "$LHBM" 2>/dev/null)" ;; esac
 fi
+# 0.5.73: the guest's system_server (OneOSSehTouch, uid 1000) lights the spot. One UI 9 makes the node system:system 660
+# (A36); on the S23 FE (One UI 8) it is not the system user's, every write failed (EACCES), the spot never lit and the
+# optical sensor never read a finger (R3037). Given to system for the session; return_to_oneui.sh puts it back.
+# 0.5.75: only where the panel has local HBM (SEC_FLOATING_FEATURE_LCD_CONFIG_LOCAL_HBM 1, as guest_prepare.sh decides).
+# The S23 FE's panel has the node but no local HBM: with the node the system user's, OneOSSehTouch's write of 2 was
+# accepted, it took the spot as lit and skipped the white circle (S23 FE 0.5.74 R3281 and 0.5.73 R3166: no circle in
+# either session, every enrolment touch in the dark). Left as One UI has it there, the write fails and the white circle
+# and full brightness take over, as on the A34. ONEOS_LHBM_HANDOVER=1 gives it over anyway.
+rm -f "$STAGE/host_lhbm_owner"
+LHBM_PANEL=0
+grep -q '<SEC_FLOATING_FEATURE_LCD_CONFIG_LOCAL_HBM>1</SEC_FLOATING_FEATURE_LCD_CONFIG_LOCAL_HBM>' /system/etc/floating_feature.xml 2>/dev/null && LHBM_PANEL=1
+[ "${ONEOS_LHBM_HANDOVER:-0}" = 1 ] && LHBM_PANEL=1
+[ "$LHBM_PANEL" = 0 ] && [ -f "$LHBM" ] && echo "Panel local HBM: node present but the panel has no local HBM, left to One UI's owner (the white circle lights the sensor)"
+if [ "$LHBM_PANEL" = 1 ] && [ -f "$LHBM" ] && [ ! -L "$LHBM" ]; then
+    o=$($BB stat -L -c '%u:%g %a' "$LHBM" 2>/dev/null)
+    case "$o" in
+        1000:*|'') ;;
+        *) echo "$o" > "$STAGE/host_lhbm_owner"
+           chown 1000:1000 "$LHBM" 2>/dev/null && chmod u+rw "$LHBM" 2>/dev/null
+           echo "Panel local HBM: owner/mode $o, the system user's for the session (now $($BB stat -L -c '%u:%g %a' "$LHBM" 2>/dev/null))" ;;
+    esac
+fi
+# 0.5.73: the panel's fingerprint light circle (Samsung self-mask panels without local HBM, S23 FE): the guest's
+# OneOSSehTouch draws it at each touch (guest_prepare.sh oneos_fp_green), so the same hand-over as local HBM.
+GREEN=/sys/class/lcd/panel/fp_green_circle
+rm -f "$STAGE/host_green_owner"
+if [ -f "$STAGE/data/system/oneos_fp_green" ] && [ -f "$GREEN" ] && [ ! -L "$GREEN" ]; then
+    o=$($BB stat -L -c '%u:%g %a' "$GREEN" 2>/dev/null)
+    case "$o" in
+        1000:*|'') ;;
+        *) echo "$o" > "$STAGE/host_green_owner"
+           chown 1000:1000 "$GREEN" 2>/dev/null && chmod u+rw "$GREEN" 2>/dev/null
+           echo "Panel light circle: owner/mode $o, the system user's for the session (now $($BB stat -L -c '%u:%g %a' "$GREEN" 2>/dev/null))" ;;
+    esac
+fi
 # Samsung's in-kernel touch booster (input_booster: each touch raises the CPU clocks for a few hundred ms). One UI
 # turns it on through its own services; a guest has none of them, so a session ran without it (enable_event 0):
 # ColorOS on the A36, 0.5.20, frames at 14-18 ms median at 120 Hz, 8 ms with it on (owner: "slightly better").
@@ -2744,7 +2779,9 @@ if [ "${ONEOS_GUEST_CHARGER_BRIDGE:-1}" = 1 ] &&
     CHARGER_VINTF=1
 fi
 PERF_VINTF=0
-if [ $GUEST_OPLUS = 1 ] && [ "${ONEOS_GUEST_PERF_STUB:-1}" = 1 ] &&
+# The guest's oplus-services.jar here, not $GUEST_OPLUS: that is set further down (up to 0.5.73 this test read it
+# empty, "[: 1: unexpected operator/operand" in every ColorOS start, and IPerformance was never declared; A26 R3179).
+if [ -f "$STAGE/rootfs/system/framework/oplus-services.jar" ] && [ "${ONEOS_GUEST_PERF_STUB:-1}" = 1 ] &&
    ! $BB grep -qF "vendor.oplus.hardware.performance" /vendor/etc/vintf/manifest.xml /vendor/etc/vintf/manifest/*.xml /odm/etc/vintf/manifest.xml /odm/etc/vintf/manifest/*.xml 2>/dev/null; then
     PERF_VINTF=1
 fi
@@ -4241,6 +4278,19 @@ while true; do
                         $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/settings put system peak_refresh_rate $GUEST_REFRESH
                         $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/settings put system min_refresh_rate 0
                         echo \"[UI Activator] refresh rate: default High set (oplus_customize_screen_refresh_rate=\${ORR:-unset} -> $GUEST_HIGH_ORR, peak $GUEST_REFRESH)\" ;;
+                esac
+            elif [ $GUEST_ONEUI = 1 ]; then
+                # One UI guests keep Motion Smoothness in secure refresh_rate_mode (0 Standard 60 Hz, 1 Adaptive).
+                RRM=\$($BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/settings get secure refresh_rate_mode 2>/dev/null)
+                case \"\$RRM\" in
+                    0)
+                        $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/settings put system peak_refresh_rate 60.0
+                        $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/settings put system min_refresh_rate 0
+                        echo '[UI Activator] refresh rate: One UI guest keeping user Standard 60 Hz (refresh_rate_mode=0)' ;;
+                    *)
+                        $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/settings put system peak_refresh_rate $GUEST_REFRESH
+                        $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/settings put system min_refresh_rate 0
+                        echo \"[UI Activator] refresh rate: One UI guest adaptive (refresh_rate_mode=\${RRM:-unset}, peak $GUEST_REFRESH, min 0)\" ;;
                 esac
             elif [ -f $STAGE/data/oneos_dm_refresh ]; then
                 # 0.5.56: the panel is the guest DisplayManager's (oneos_dm_refresh): its Screen refresh rate settings
@@ -6328,6 +6378,24 @@ while true; do
                         echo \"[UI Activator] Settings: Smooth display (refresh rate) shown (config_show_smooth_display was false)\"
                 fi
             fi
+            # 0.5.76 (Galaxy A15 SM-A155F, LineageOS 24 built for the OnePlus 15, rust10l R3365): wired 3.5 mm headphones
+            # never detected. The MediaTek jack is an input device ('mt6789-mt6366 Headset Jack'; getevent in the guest:
+            # SW_MICROPHONE_INSERT 1/0 on every plug) and there is no h2w switch, but the image's framework-res has
+            # config_useDevInputEventForAudioJack false (One UI: true), so WiredAccessoryManager only watched the absent
+            # h2w uevent. Set true where the kernel has a jack input device and no h2w; read at system_server start, so
+            # from the next session. ONEOS_GUEST_JACK_INPUT=0 leaves it.
+            if [ \"${ONEOS_GUEST_JACK_INPUT:-1}\" = 1 ] && [ ! -e /sys/class/switch/h2w ] &&
+               grep -q '^N: Name=.*Jack' /proc/bus/input/devices 2>/dev/null; then
+                UDJ=\$(timeout 20 $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/cmd overlay lookup android android:bool/config_useDevInputEventForAudioJack 2>/dev/null | tr -d '\r' | head -n 1)
+                if [ \"\$UDJ\" = false ]; then
+                    if gxo fabricate --target android --name OneOSJackInput android:bool/config_useDevInputEventForAudioJack 0x12 0xffffffff &&
+                       gxo enable --user 0 com.android.shell:OneOSJackInput; then
+                        echo \"[UI Activator] wired headphones: the jack's input events used (config_useDevInputEventForAudioJack was false; from the next session)\"
+                    else
+                        echo \"[UI Activator] wired headphones: jack overlay not made\"
+                    fi
+                fi
+            fi
             # AOD (Pixel on the Z Fold8 Ultra, 0.4.59 test): a Pixel names its doze
             # service and \"AOD available\" in its vendor overlay, and a guest runs on
             # One UI's vendor, so the guest's dream manager had getDozeComponent()=null
@@ -7438,6 +7506,7 @@ if [ $HEAT_CAP = 1 ] || [ $GUEST_THERMAL_MAP = 1 ]; then
     # a12bf19e1931e81a): skin enters immediately and waits 3 readings (-2 C) to leave;
     # CPU needs 3 >= 82 C for L1, 4 >= 90 C for L2 (max), and 3 (-4 C) to leave.
     chl=0; slvl=0; clvl=0; sk_prev=''; sk_prev2=''; cpu_prev=0; cpu_prev2=0; cpu_prev3=0; hst=0
+    skin_seen=0; battery_fallback_logged=0; skin_src=''
     while true; do
         if [ -f $STAGE/data/oneos_rec_stop ] || [ ! -s $STAGE/guest_mntns ]; then
             [ \$lvl = 0 ] || full stopped
@@ -7446,12 +7515,35 @@ if [ $HEAT_CAP = 1 ] || [ $GUEST_THERMAL_MAP = 1 ]; then
             exit 0
         fi
         P=\$(pidof system_server | awk '{print \$1}')
-        th=''
-        [ -n \"\$P\" ] && th=\$(timeout 10 $BB nsenter -t \$P -m /system/bin/sh /data/oneos_genv.sh /system/bin/dumpsys thermalservice 2>/dev/null | sed -n '/^Current temperatures from HAL/,/^[^[:space:]]/p')
-        sk=\$(echo \"\$th\" | sed -n 's/.*mValue=\([-0-9.]*\), mType=[0-9]*, mName=SKIN,.*/\1/p' | head -n 1)
+        th=''; thermal_dump=''
+        if [ -n \"\$P\" ] && thermal_dump=\$(timeout 10 $BB nsenter -t \$P -m /system/bin/sh /data/oneos_genv.sh /system/bin/dumpsys thermalservice 2>/dev/null); then
+            th=\$(printf '%s\\n' \"\$thermal_dump\" | sed -n '/^Current temperatures from HAL/,/^[^[:space:]]/p')
+        fi
+        sk=\$(echo \"\$th\" | sed -n 's/.*mValue=\([-0-9.]*\), mType=[0-9]*, mName=[Ss][Kk][Ii][Nn][A-Za-z0-9_-]*,.*/\1/p' | head -n 1)
         # ap: for the log only (see above); mName=AP exactly, not APU. ap_c: ', ap 49.6 C' or empty.
         ap=\$(echo \"\$th\" | sed -n 's/.*mValue=\([-0-9.]*\), mType=[0-9]*, mName=AP,.*/\1/p' | head -n 1)
         ap_c=\${ap:+, ap \$ap C}
+        # Galaxy S23 ColorOS (owner, 12-15): the battery reads 49.6 C in normal use, so using the
+        # hotter sensor would keep Curve B at level 3. Use SKIN whenever present and retain the
+        # existing hold on a missed read. Only a successful HAL report without a SKIN* sensor
+        # before any skin reading in this session can select the battery.
+        # The Z Flip5 report (12-12, battery 59.5 C, skin 47.6 C, charging at 3 A) is no longer
+        # caught by this performance cap when SKIN exists. The guest's own battery guard shut
+        # it down in that report; battery/host thermal protection is not changed here.
+        if [ -n \"\$sk\" ]; then
+            skin_seen=1
+            skin_src=skin
+        elif [ \"\$skin_seen\" = 0 ] && printf '%s\\n' \"\$th\" | grep -q '^Current temperatures from HAL' &&
+                ! printf '%s\\n' \"\$th\" | grep -qi 'mName=SKIN[A-Za-z0-9_-]*,'; then
+            _b=\$(cat /sys/class/power_supply/battery/temp 2>/dev/null)
+            case \"\$_b\" in ''|*[!0-9]*) ;; *) _bt=\$((_b / 10)).\$((_b % 10))
+                if [ \"\$battery_fallback_logged\" = 0 ]; then
+                    echo \"\$(date +%T) no skin sensor: the cap follows the battery\" >> \$F
+                    battery_fallback_logged=1
+                fi
+                skin_src=battery; sk=\$_bt ;;
+            esac
+        fi
         if [ -n \"\$sk\" ] && [ $GUEST_THERMAL_MAP = 1 ]; then
             [ \"\$P\" = \"\$lp\" ] || tl=-1
             lp=\$P

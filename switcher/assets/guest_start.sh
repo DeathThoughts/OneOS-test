@@ -1507,10 +1507,10 @@ fi
 # times; the phone's Exynos Codec2 service logged nothing, it was never asked. Rank the software
 # video encoders after every other one in this namespace only, so MediaCodecList offers the
 # phone's hardware encoders first; the software ones stay for anything only they can do.
-# Only where the phone's own lists name an Exynos video encoder. ONEOS_GUEST_SW_VENC=keep: as is.
+# Only where the phone's own lists name a hardware Exynos or Qualcomm (c2.qti) video encoder. ONEOS_GUEST_SW_VENC=keep: as is.
 VPERF=/vendor/etc/media_codecs_performance.xml
 if [ "${ONEOS_GUEST_SW_VENC:-last}" != keep ] && [ -f "$VPERF" ] && grep -q '</MediaCodecs>' "$VPERF" && \
-   cat /vendor/etc/media_codecs*.xml 2>/dev/null | grep -qE 'name="c2\.exynos\.(h264|avc|hevc|h265)\.encoder"'; then
+   cat /vendor/etc/media_codecs*.xml 2>/dev/null | grep -qE 'name="c2\.(exynos|qti)\.(h264|avc|hevc|h265)\.encoder"'; then
     VADD=''
     for c in avc:video/avc hevc:video/hevc; do
         VADD="$VADD    <MediaCodec name=\"c2.android.${c%%:*}.encoder\" type=\"${c#*:}\" update=\"true\" rank=\"4096\" />\n"
@@ -1521,7 +1521,7 @@ if [ "${ONEOS_GUEST_SW_VENC:-last}" != keep ] && [ -f "$VPERF" ] && grep -q '</M
         chmod 644 /data/oneos_media_codecs_performance.xml
         chcon u:object_r:vendor_configs_file:s0 /data/oneos_media_codecs_performance.xml 2>/dev/null
         $BB mount --bind /data/oneos_media_codecs_performance.xml "$VPERF" && \
-            echo "[Pivoted Root] Video encoders: the guest's software AVC/HEVC encoders ranked after the phone's Exynos ones"
+            echo "[Pivoted Root] Video encoders: the guest's software AVC/HEVC encoders ranked after the phone's hardware ones"
     else
         echo "[Pivoted Root] Video encoders: $VPERF not rewritten, left as it is"
     fi
@@ -2282,6 +2282,44 @@ fi
 # lit, never counts as a dead one), and when the lights HAL drives the inner
 # panel the bridge stays for the cover alone, copying the guest's brightness to
 # whichever panel is in use.
+# 0.5.75: the fingerprint's full brightness where the brightness bridge does not drive the panel. OneOSSehTouch's
+# temporary brightness never reaches these panels, and its flag file (/data/system/oneos_fp_bright, present while the
+# finger is down) had only the bridge's own loop to read it:
+# - no bridge at all (Galaxy F55 ColorOS, panel0-backlight; Harsh 12-14: "only reads when screen brightness is set
+#   to full", R3321 had no backlight.log);
+# - a bridge that leaves the node to the system's lights HAL and ends (Galaxy S23 FE ColorOS, R3293: "inner node
+#   moved on its own ... leaving it to the lights HAL"; Zeydush 12-14: fingerprint still not read).
+# /data/oneos_fp_boost.sh puts the panel node at its maximum while the flag is there (a flag older than 15 s is a
+# leftover), then back to the value it had unless the system wrote another one meanwhile. Started here without a
+# bridge, by the bridge when it leaves the node. Only with persist.oneos.fp_bright=1 (guest_props.sh: an in-display
+# sensor that is not ultrasonic, on a panel without local HBM). ONEOS_GUEST_FP_BOOST=0: off.
+FPBOOST=0
+rm -f /data/oneos_fp_boost.sh
+if [ $LEDBL != 1 ] && [ "${ONEOS_GUEST_FP_BOOST:-1}" = 1 ] && [ -w "$BL/brightness" ] &&
+   [ -n "$(head -n 1 /sys/class/fingerprint/fingerprint/position 2>/dev/null)" ] &&
+   case "$BLMAX" in ''|*[!0-9]*) false ;; *) [ "$BLMAX" -gt 0 ] ;; esac; then
+    FPBOOST=1
+    cat > /data/oneos_fp_boost.sh <<'FPBEOF'
+BL=$1; MAX=$2; F=/data/system/oneos_fp_bright
+i=0; while [ "$(getprop service.bootanim.exit)" != 1 ] && [ $i -lt 600 ]; do sleep 1; i=$((i + 1)); done
+[ "$(getprop persist.oneos.fp_bright)" = 1 ] || { echo "$(date +%T) fingerprint boost: persist.oneos.fp_bright is not 1, not started"; exit 0; }
+echo "$(date +%T) fingerprint boost: $BL to $MAX while the finger is down"
+saved=""
+while :; do
+    if [ -f $F ] && [ $(( $(date +%s) - $(stat -c %Y $F 2>/dev/null || echo 0) )) -le 15 ]; then
+        if [ -z "$saved" ]; then
+            saved=$(cat $BL/brightness 2>/dev/null)
+            case "$saved" in ""|*[!0-9]*) saved=$MAX ;; esac
+            echo $MAX > $BL/brightness && echo "$(date +%T) finger down: $saved -> $MAX"
+        fi
+    elif [ -n "$saved" ]; then
+        [ "$(cat $BL/brightness 2>/dev/null)" = "$MAX" ] && echo $saved > $BL/brightness
+        echo "$(date +%T) finger up: $saved"; saved=""
+    fi
+    sleep 0.2
+done
+FPBEOF
+fi
 # ONEOS_GUEST_LED_BRIDGE=0 / ONEOS_GUEST_BL_BRIDGE=0: off.
 BRIDGE=0
 case "${ONEOS_GUEST_BL_BRIDGE:-1}" in force) BLFORCE=1 ;; *) BLFORCE=0 ;; esac
@@ -2366,7 +2404,7 @@ elif [ "$LED" != 1 ] && { [ "$usc" != false ] || [ "$force" != true ]; }; then
         # Proximity screen-off during voice/VoIP calls keeps mWakefulness=Awake with Display Power state=OFF
         # and mProximityPositive=true (exteraGram call bug: 15 s at the ear falsely triggered takeover).
         ps=$(timeout 3 dumpsys power 2>/dev/null | sed -n \
-            -e 's/^ *mWakefulness=\([A-Za-z]*\).*/W=\1/p' \
+            -e 's/^ *mWakefulness=\([A-Za-z][A-Za-z]*\).*/W=\1/p' \
             -e 's/^ *Display Power: state=\([A-Z_]*\).*/S=\1/p' \
             -e 's/^ *mProximityPositive=\([a-z]*\).*/P=\1/p' | tr '\n' ' ')
         case " $ps " in
@@ -2387,7 +2425,8 @@ elif [ "$LED" != 1 ] && { [ "$usc" != false ] || [ "$force" != true ]; }; then
     if [ $n -lt 15 ]; then
         echo "$(date +%T) brightness bridge: inner node moved on its own after $i s (moved=$moved); leaving it to the lights HAL"
         TAKE_BL=0
-        [ "$DUAL" = 1 ] || exit 0
+        # 0.5.75: the fingerprint boost goes on where the bridge leaves the node (S23 FE ColorOS, R3293).
+        [ "$DUAL" = 1 ] || { [ -s /data/oneos_fp_boost.sh ] && exec /system/bin/sh /data/oneos_fp_boost.sh "$BL" "$MAX"; exit 0; }
     else
         if [ "${refused:-0}" = 1 ]; then
             echo "$(date +%T) brightness bridge: the lights HAL refuses the guest's brightness (3x Failed issuing setLightState after $i s); taking the node over"
@@ -2449,10 +2488,13 @@ while :; do
     fi
     tick=0
     ps_loop=$(timeout 3 dumpsys power 2>/dev/null | sed -n \
-        -e 's/^ *mWakefulness=\([A-Za-z]*\).*/W=\1/p' \
+        -e 's/^ *mWakefulness=\([A-Za-z][A-Za-z]*\).*/W=\1/p' \
         -e 's/^ *Display Power: state=\([A-Z_]*\).*/S=\1/p' \
         -e 's/^ *mProximityPositive=\([a-z]*\).*/P=\1/p' | tr '\n' ' ')
-    w=$(echo "$ps_loop" | sed -n 's/.*W=\([A-Za-z]*\).*/\1/p')
+    # The first W= only, letters only: Android 17's dump also has an unindented 'mWakefulness=3' (a number), and the
+    # greedy '.*W=' took that one: w was empty in every state and the bridge never wrote the panel (Galaxy A34 on
+    # ColorOS 17 for One UI 9, slider dead, R3007/R2934; reproduced in the A36's ColorOS 12-12).
+    w=$(echo " $ps_loop" | sed -n 's/^[^W]* W=\([A-Za-z][A-Za-z]*\).*/\1/p')
     case " $ps_loop " in *" W=Awake "*) case " $ps_loop " in *" P=true "*|*" S=OFF "*) w=ProximityOff ;; esac ;; esac
     [ "$w" = "$pw" ] || { last=""; last2=""; }
     pw=$w
@@ -2591,6 +2633,12 @@ BLEOF
     if [ $LEDBL = 1 ]; then echo "[Pivoted Root] Backlight: LED bridge started for $BL"
     elif [ -n "$BLCOVER" ]; then echo "[Pivoted Root] Backlight: dual-panel brightness bridge started for inner $BL and cover $BL2; see backlight.log"
     else echo "[Pivoted Root] Backlight: brightness bridge started for $BL (it runs only if the composer refuses brightness and the system does not use the lights HAL; see backlight.log)"; fi
+fi
+if [ $FPBOOST = 1 ] && [ $BRIDGE = 0 ]; then
+    $BB sh /data/oneos_fp_boost.sh "$BL" "$BLMAX" </dev/null >> /data/backlight.log 2>&1 &
+    echo "[Pivoted Root] Backlight: fingerprint boost watcher for $BL (max $BLMAX; see backlight.log)"
+elif [ $FPBOOST = 1 ]; then
+    echo "[Pivoted Root] Backlight: fingerprint boost by the brightness bridge for $BL (its own loop, or this watcher if it leaves the node)"
 fi
 
 echo "[Pivoted Root] time $($BB date +%T) aconfig"
@@ -2960,7 +3008,31 @@ if [ -f /data/guest_audio.flag ]; then
     case "$A2F" in ""|*[!0-9]*) A2F=0 ;; esac
     if [ "$A2F" != 0 ]; then
         echo "=== $(date '+%F %T') session: l_a2dp_format=$A2F to the audio HAL" >> /data/oneos_a2dp.log
-        $BB sh -c 'v=$1; bb=$2
+        # S23 uses HIDL 7.1. Send through guest AudioSystem once AudioFlinger is ready.
+        if [ "$(getprop ro.product.vendor.device)" = dm1q ] &&
+           [ "$(getprop ro.soc.manufacturer)" = QTI ] &&
+           ! service check android.hardware.audio.core.IModule/default | grep -q ": found"; then
+            (
+                # ART may compile for minutes before system_server publishes activity.
+                remaining=120
+                while ! service check media.audio_flinger 2>/dev/null | grep -q ": found"; do
+                    if [ "$remaining" -le 0 ]; then
+                        echo "S23 HIDL: timed out waiting for AudioFlinger"
+                        exit 1
+                    fi
+                    remaining=$((remaining - 1))
+                    sleep 3
+                done
+                for delay in 0 5 10; do
+                    sleep "$delay"
+                    service check media.audio_flinger | grep -q ": found" || continue
+                    echo "S23 HIDL: sending l_a2dp_format=$A2F through AudioSystem"
+                    /system/bin/sh /data/oneos_genv.sh /system/bin/env CLASSPATH=/data/oneos_edm_stub.dex /system/bin/app_process /system/bin OneOSAudioParam "l_a2dp_format=$A2F" && exit 0
+                done
+                echo "S23 HIDL: AudioSystem unavailable or parameter rejected"
+            ) >> /data/oneos_a2dp.log 2>&1 &
+        else
+            $BB sh -c 'v=$1; bb=$2
             s16() { echo $((4 + (${#1} * 2 + 5) / 4 * 4)); }
             vs=$((4 + $(s16 "$v"))); hs=$(($(s16 qti.audio.core.VString) + vs)); ps=$((4 + $(s16 l_a2dp_format) + 12 + hs))
             # The HAL (pid h) line for the key, the last one; empty if none.
@@ -2982,7 +3054,8 @@ if [ -f /data/guest_audio.flag ]; then
                 fi
                 sleep 10
             done' oneos_a2dp "$A2F" "$BB" >> /data/oneos_a2dp.log 2>&1 &
-        echo "[Pivoted Root] A2DP offload: l_a2dp_format=$A2F to the audio HAL, again on every HAL restart, each send checked in the HAL log (/data/oneos_a2dp.log)"
+            echo "[Pivoted Root] A2DP offload: l_a2dp_format=$A2F to the audio HAL, again on every HAL restart, each send checked in the HAL log (/data/oneos_a2dp.log)"
+        fi
     else
         echo "[Pivoted Root] A2DP offload: l_a2dp_format not sent (${ONEOS_GUEST_A2DP_FORMAT:+ONEOS_GUEST_A2DP_FORMAT=$ONEOS_GUEST_A2DP_FORMAT}${ONEOS_GUEST_A2DP_FORMAT:-$(getprop ro.soc.manufacturer) is not a Qualcomm SoC})"
     fi
@@ -3175,6 +3248,13 @@ if [ -f /data/guest_audio.flag ]; then
         alive() { grep -q audioserver /proc/$1/cmdline 2>/dev/null; }
         ours() { alive $1 && [ "$(readlink /proc/$1/ns/mnt 2>/dev/null)" = "$(readlink /proc/self/ns/mnt 2>/dev/null)" ]; }
         while [ "$(owner)" != "$as" ]; do
+            # 0.5.74 (S24 Ultra Pixel 18 R3173): One UI s audioserver, started again by init (the QTI audio HAL s
+            # "onrestart restart audioserver"), opened the speaker beside the guest one in the same second; the HAL
+            # crashed in StreamOut::updateSourceMetadata, took both with it, and the guest had no sound for 58 s.
+            case "$(getprop init.svc.audioserver)" in running|restarting)
+                setprop ctl.stop audioserver
+                echo "$(date +%T) One UI s audioserver was started by init before the guest one registered (${t}s): stopped" ;;
+            esac
             o=$(owner)
             if [ -n "$o" ] && [ "$o" != "$as" ] && ours $o; then
                 alive $as && kill -9 $as 2>/dev/null
@@ -4251,6 +4331,33 @@ if grep -q '^ro.build.version.oneui=' /system/build.prop 2>/dev/null && [ "${ONE
         done
     " </dev/null >> /data/oneos_suw.log 2>&1 &
     echo "[Pivoted Root] One UI setup watch: a missing US activation flow ends the setup at home (/data/oneos_suw.log)"
+fi
+# 0.5.74 (A16 4G R3221, A34 47ff7743): ColorOS's location service on a MediaTek Galaxy crash-looped all session
+# (every 20-40 s; 17861 crashes in one A34 day: CPU, heat, battery, launcher lag after start). OplusLocationService
+# takes the MediaTek geofence path when Build.HARDWARE matches mt[0-9]* (its ConfigUtil), and MtkGeofenceManager
+# binds AolExtraService, whose AolExtraJni loads libaol_jni.oplus.so: an OPPO MediaTek library no Snapdragon ColorOS
+# image ships ("dlopen failed ... not found" on its NetlinkThread). 0.5.70's ro.vendor.mtk_geofence_support=0 only
+# changes the fence type mask, not that bind. With the service off, bindService returns false and the rest of the
+# geofence keeps running. Off once the package manager answers; ONEOS_GUEST_MTK_AOL=1 leaves it on.
+if [ -e /system/framework/oplus-services.jar ] && [ "${ONEOS_GUEST_MTK_AOL:-0}" != 1 ] &&
+   getprop ro.hardware | grep -q '^mt[0-9]*$' &&
+   ! ls /system/system_ext/lib64/libaol_jni.oplus.so /system/lib64/libaol_jni.oplus.so >/dev/null 2>&1; then
+    $BB sh -c "
+        c=com.oplus.location/com.oplus.location.geofence.mtk.aol.AolExtraService
+        i=0
+        while [ \$i -lt 120 ]; do
+            sleep 2; i=\$((i + 1))
+            timeout 10 pm path com.oplus.location >/dev/null 2>&1 || continue
+            if timeout 10 pm disable \$c >/dev/null 2>&1; then
+                echo \"\$(date +%T) \$c turned off (MediaTek AOL geofence; libaol_jni.oplus.so not in this image)\"
+            else
+                echo \"\$(date +%T) \$c could not be turned off\"
+            fi
+            exit 0
+        done
+        echo \"\$(date +%T) the guest's package manager did not answer in 4 minutes\"
+    " </dev/null >> /data/oneos_aol.log 2>&1 &
+    echo "[Pivoted Root] ColorOS on MediaTek: AolExtraService off once the package manager answers (/data/oneos_aol.log)"
 fi
 # Test build 8 had an event-driven keeper (inotifyd on the guest's opens and
 # closes, the touchscreens held all session): the guest never showed a close
@@ -5605,7 +5712,16 @@ if [ "$ONEOS_GUEST_ODREFRESH" = 1 ] && [ "$ONEOS_GUEST_JIT_ZYGOTE" != 1 ] && [ -
     if [ -n "$PSUM" ]; then echo "[Pivoted Root] odrefresh: boot profiles: $PSUM ($PLOG)"; fi
     # Appended: the log was emptied above and holds the rebuilt-profile lines by now.
     t0=$(date +%s)
-    nice -n 10 timeout 300 "$ODR" --compile >> /data/odrefresh.log 2>&1; rc=$?
+    # What was there before this start (A26 R3179: boot.oat gone at a later start, the cause not in the report).
+    # Fork: appended (upstream truncates here): the log was emptied above and already holds the rebuilt-profile lines.
+    echo "--- before: boot.art $([ -f "$ADC/dalvik-cache/arm64/boot.art" ] && echo present || echo absent), $(ls "$ADC/dalvik-cache/arm64" 2>/dev/null | wc -l) arm64 files, cache-info.xml $([ -f "$ADC/cache-info.xml" ] && echo present || echo absent), oneos_gc '$(cat "$ADC/oneos_gc" 2>/dev/null)'" >> /data/odrefresh.log
+    if [ -f "$ADC/dalvik-cache/arm64/boot.art" ]; then
+        nice -n 10 timeout 300 "$ODR" --compile >> /data/odrefresh.log 2>&1; rc=$?
+    else
+        # No boot image of the guest's own: --compile would build only part of it and the step below would compile all
+        # of it again (R3179: 69 s, the first pass wasted).
+        rc=none
+    fi
     # odrefresh takes the image's own primary boot image as usable and compiles only
     # the mainline extension on top of it, which dex2oat cannot load (OneOS's
     # framework.jar), and aborts in no time (thirteenth run: 0 files). Without a boot

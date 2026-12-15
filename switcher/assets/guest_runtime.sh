@@ -304,10 +304,15 @@ baseline)
         echo "$pid $start" >> "$B/host-frameworks"
     done
     echo "guest baseline: frameworks scanned $(date +%T)"
-    "$S/guest_root" --host-audit > "$B/root.unsorted" || exit 0
+    # 0.5.75 (S22 Ultra R3295: the return rebooted, "no supported live root audit", temp root lost, and nothing said
+    # why the baseline was missing): a failed step says so; the session still starts and the return reboots.
+    "$S/guest_root" --host-audit > "$B/root.unsorted" 2> "$B/audit.err" || {
+        echo "Guest runtime: baseline: host root audit failed (rc $?: $(head -c 200 "$B/audit.err" 2>/dev/null | tr '\n' ' ')); the return will reboot into One UI"
+        exit 0
+    }
     sort "$B/root.unsorted" > "$B/root"
     echo "guest baseline: host audit done $(date +%T)"
-    sha256sum /sys/fs/selinux/policy > "$B/selinux" || exit 0
+    sha256sum /sys/fs/selinux/policy > "$B/selinux" || { echo "Guest runtime: baseline: SELinux policy not read; the return will reboot into One UI"; exit 0; }
     echo "guest baseline: selinux hashed $(date +%T)"
     awk '{print $1, $2, $6}' /proc/modules | sort > "$B/kernel-modules"
     if [ -f /data/adb/ksu/.allowlist ]; then sha256sum /data/adb/ksu/.allowlist > "$B/allowlist"; fi

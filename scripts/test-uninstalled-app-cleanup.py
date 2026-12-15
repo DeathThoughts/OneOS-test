@@ -83,7 +83,7 @@ class UninstalledAppCleanup(unittest.TestCase):
             self.assertEqual([
                 "Uninstalled apps' code folders removed: com.gone.app com.keep",
                 'Code folders of older versions of installed apps removed: 2',
-                'Copies of preinstalled apps that no package uses removed: 2',
+                'Unused preload folders moved to app-quarantine: 2',
                 'Install staging folders older than three days removed: 1',
             ], lines)
             app = stage / 'data/app'
@@ -93,6 +93,8 @@ class UninstalledAppCleanup(unittest.TestCase):
             self.assertTrue((app / 'Linked').is_symlink())
             self.assertTrue((Path(t) / 'outside/base.apk').exists())
             self.assertFalse((stage / 'guest_code_paths.txt').exists())
+            # Upstream 0.5.75: unused preload folders are kept for recovery outside the scan path, not removed.
+            self.assertEqual({PRELOAD_UNUSED, DASH_NO_DOT}, {d.name for d in (stage / 'app-quarantine').iterdir()})
             # Nothing left to do the second time.
             lines, again = run(stage)
             self.assertEqual(([], left), (lines, again))

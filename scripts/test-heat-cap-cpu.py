@@ -73,9 +73,13 @@ class HeatCapCpuTest(unittest.TestCase):
             lines.append(f"echo {cfl} > {self.r}/sys/devices/system/cpu/cpufreq_limit/cpufreq_max_limit")
         return '\n'.join(lines) + '\n'
 
-    def run_loop(self, rounds, cpu='1', held=False, apu=None, thermal_map='0', cfl='-1', low_power='0', camera=False):
+    def run_loop(self, rounds, cpu='1', held=False, apu=None, thermal_map='0', cfl='-1', low_power='0', camera=False, battery=None):
         """rounds: (skin C or None, {zone type: millidegrees}[, AP C, camera, cfl]) per 10 s round.
         apu: an APU temperature listed before AP every round, which must not be read as AP."""
+        if battery is not None:
+            battery_dir = self.r / 'sys/class/power_supply/battery'
+            battery_dir.mkdir(parents=True, exist_ok=True)
+            (battery_dir / 'temp').write_text(f'{battery}\n')
         (self.r / 'sys/devices/system/cpu/cpufreq_limit/cpufreq_max_limit').write_text(f'{cfl}\n')
         if camera:
             (self.stage / 'camera_on').write_text('')
@@ -137,6 +141,21 @@ sleep() {{
     def cfl_trace(self):
         """cpufreq_max_limit and cpufreq_max_limit.released (or '-') after each round."""
         return (self.stage / 'cfl_trace').read_text().splitlines()
+
+    def test_skin_wins_when_battery_is_hotter(self):
+        log = self.run_loop([(44.0, {}), (46.0, {})], battery=496)
+        self.assertEqual([0, 1], [int(row.split()[0]) for row in self.trace()])
+        self.assertFalse(any('no skin sensor' in line for line in log))
+
+    def test_battery_fallback_when_skin_is_absent(self):
+        log = self.run_loop([(None, {}), (None, {})], battery=496)
+        self.assertEqual([3, 3], [int(row.split()[0]) for row in self.trace()])
+        self.assertEqual(1, sum('no skin sensor: the cap follows the battery' in line for line in log))
+
+    def test_missing_read_after_skin_does_not_use_battery(self):
+        log = self.run_loop([(46.0, {}), (None, {}), (46.0, {})], battery=496)
+        self.assertEqual([1, 1, 1], [int(row.split()[0]) for row in self.trace()])
+        self.assertFalse(any('no skin sensor' in line for line in log))
 
     def test_the_rendered_loop_is_valid_shell(self):
         for cpu in ('0', '1'):

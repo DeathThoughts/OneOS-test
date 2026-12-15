@@ -31,6 +31,16 @@ public final class OneOSSehTouch implements Runnable {
     private static final String HAL = "android.hardware.biometrics.fingerprint.IFingerprint/default";
     private static final String DESC = "vendor.samsung.hardware.biometrics.fingerprint.ISehFingerprint";
     private static final String LHBM = "/sys/class/lcd/panel/local_hbm";
+    /**
+     * 0.5.73: Samsung panels with a self mask and no local HBM (Galaxy S23 FE on One UI 8, R3096: enrolment never
+     * advanced, the HAL waited for a finger at every touch; every local_hbm write EINVAL). One UI lights the sensor
+     * there with the panel's own light circle: FingerprintService.semBioSysUiRequest writes 1 / 0 to this node when
+     * SEC_FLOATING_FEATURE_LCD_CONFIG_SELFMASK_VERSION >= 1 (FP_FEATURE_HW_LIGHT_SOURCE, S711B services.jar). ColorOS's
+     * SystemUI never sends that request. guest_prepare.sh writes /data/system/oneos_fp_green on such a phone.
+     */
+    private static final String GREEN = "/sys/class/lcd/panel/fp_green_circle";
+    private static int sGreenOn = -1;
+    private static volatile boolean sGreenLit;
     private static final int REQUEST_FINGER_DOWN_UP = 43;
     /**
      * 0.5.70: Samsung's HIDL fingerprint HAL (Galaxy S23 FE on One UI 8, R2850: Egis optical, no AIDL IFingerprint, so
@@ -47,6 +57,15 @@ public final class OneOSSehTouch implements Runnable {
     private static final int HIDL_SEH_REQUEST = 11;
     private static final int HIDL_REQUEST_SCREEN_STATUS = 36;
     private static final int HIDL_SCREEN_ON = 2;
+    /**
+     * 0.5.75: the finger itself (S23 FE R3293, F55 R3309: the HAL took 36 and started the capture, then waited for the
+     * finger, "check_opcode ... opcode = 4, timeout = -1", and never scanned). One UI 8's S711B services.jar sends it as
+     * request 22 with 2 at the down and 1 at the up: FingerprintProvider.onPointerDown/onPointerUp on a phone without
+     * local HBM, SemFpLocalHbmOpticalController.handleTouchEventInLhbm on one whose panel is not the in-house kind; the
+     * HIDL adapter (SemHidlToAidlSehFingerprintAdapter.sehRequest) passes it on unchanged. 43 is the in-house LHBM form,
+     * which this HAL does not know.
+     */
+    private static final int HIDL_REQUEST_FINGER = 22;
     private static Object sHidl;
 
     private static int sOn = -1;
@@ -67,7 +86,29 @@ public final class OneOSSehTouch implements Runnable {
     /** down() set a temporary screen brightness that up() gives back. */
     private static volatile boolean sBright;
 
-    private OneOSSehTouch() {}
+    /**
+     * 0.5.73: the white circle under the finger. On a Samsung panel with neither local HBM nor a light circle the
+     * guest has nothing to light the sensor: One UI draws a bright white circle there (Galaxy A34, R3120: "in One UI
+     * pressing the icon shows a bright white circle, in ColorOS there's none"; ColorOS leaves that spot to OPPO's
+     * display hardware and hides its own icon on the touch). Drawn here, in a secure system overlay at the sensor's
+     * place, while the finger is down, at full brightness. persist.oneos.fp_circle=0: off.
+     */
+    private static final int MODE_RECHECK = 0;
+    private static final int MODE_SHOW = 1;
+    private static final int MODE_HIDE = 2;
+    private static android.os.Handler sCircleHandler;
+    private static android.view.View sCircle;
+    private static int[] sSpot;
+    private static volatile java.util.concurrent.CountDownLatch sShown;
+    private final int mMode;
+
+    private OneOSSehTouch() {
+        this(MODE_RECHECK);
+    }
+
+    private OneOSSehTouch(int mode) {
+        mMode = mode;
+    }
 
     public static void down() {
         sDownAt = android.os.SystemClock.uptimeMillis();
@@ -82,7 +123,13 @@ public final class OneOSSehTouch implements Runnable {
                 Thread.currentThread().interrupt();
             }
         }
-        boolean lit = write(LHBM, "2");
+        boolean lit = !green() && write(LHBM, "2");
+        if (green()) {
+            sGreenLit = write(GREEN, "1");
+            lit = sGreenLit;
+        }
+        // No local HBM spot lit: the white circle (with the panel's light circle too, where there is one).
+        if (!lit || sGreenLit) circle(true);
         // No spot to light (Galaxy A34, S23 FE: no local HBM, or none this process may write): the screen is the
         // sensor's only light, so full brightness unless persist.oneos.fp_bright says otherwise (0.5.70, A34 ColorOS
         // 47ff7743: with 12-04's "no brightness by default" every enrolment capture was INSUFFICIENT in the dark).
@@ -101,6 +148,14 @@ public final class OneOSSehTouch implements Runnable {
         sUpAt = android.os.SystemClock.uptimeMillis();
         if (!on()) return;
         seh(1);
+        circle(false);
+        if (sGreenLit) {
+            write(GREEN, "0");
+            sGreenLit = false;
+            if (sBright) brightness(Float.NaN);
+            sBright = false;
+            return;
+        }
         // Back to armed (1), not off: One UI keeps local HBM at 1 while the fingerprint overlay is up, so the
         // next touch lights the spot at once (0.5.56, A36 Evolution X: from 0 the spot fired too late and
         // ~30% of enrolment captures were BAD_QUALITY). Only while the overlay is up (0.5.57): the lift often
@@ -124,7 +179,7 @@ public final class OneOSSehTouch implements Runnable {
         }
         if (!on()) return;
         state(true);
-        write(LHBM, "1");
+        if (!green()) write(LHBM, "1");
     }
 
     /** The fingerprint overlay is hidden (SensorOverlays.hide): local HBM off. */
@@ -132,6 +187,12 @@ public final class OneOSSehTouch implements Runnable {
         sArmed = false;
         if (!on()) return;
         state(false);
+        circle(false);
+        if (green()) {
+            write(GREEN, "0");
+            sGreenLit = false;
+            return;
+        }
         write(LHBM, "0");
         // 0.5.57: Samsung's panel driver refuses local HBM writes while the panel is off or powering on ("Panel is
         // not ready. Panel State(0)") and applies its last accepted value at the next power-on. A wake from doze
@@ -152,7 +213,157 @@ public final class OneOSSehTouch implements Runnable {
 
     @Override
     public void run() {
-        recheck();
+        if (mMode == MODE_SHOW) {
+            showCircle();
+        } else if (mMode == MODE_HIDE) {
+            hideCircle();
+        } else {
+            recheck();
+        }
+    }
+
+    /** Show (and wait up to 120 ms for it) or hide the white circle, on its own looper thread. */
+    private static void circle(boolean show) {
+        if (show && level(1f) <= 0f) return;
+        if (show && !"1".equals(prop("persist.oneos.fp_circle", "1"))) return;
+        android.os.Handler h;
+        synchronized (OneOSSehTouch.class) {
+            if (sCircleHandler == null) {
+                if (!show) return;
+                android.os.HandlerThread t = new android.os.HandlerThread("OneOSFpCircle");
+                t.start();
+                sCircleHandler = new android.os.Handler(t.getLooper());
+            }
+            h = sCircleHandler;
+        }
+        if (!show) {
+            h.post(new OneOSSehTouch(MODE_HIDE));
+            return;
+        }
+        java.util.concurrent.CountDownLatch l = new java.util.concurrent.CountDownLatch(1);
+        sShown = l;
+        h.post(new OneOSSehTouch(MODE_SHOW));
+        try {
+            l.await(120, java.util.concurrent.TimeUnit.MILLISECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
+    private static void showCircle() {
+        try {
+            if (sCircle != null) return;
+            Object thread = Class.forName("android.app.ActivityThread").getMethod("currentActivityThread").invoke(null);
+            android.content.Context ctx = (android.content.Context) thread.getClass().getMethod("getSystemContext").invoke(thread);
+            android.view.WindowManager wm = ctx.getSystemService(android.view.WindowManager.class);
+            android.view.Display d = ctx.getSystemService(android.hardware.display.DisplayManager.class).getDisplay(android.view.Display.DEFAULT_DISPLAY);
+            if (d.getRotation() != android.view.Surface.ROTATION_0) return;
+            if (sSpot == null) sSpot = spot(ctx);
+            if (sSpot == null) return;
+            // The sensor's place is given at the display's largest mode; the screen may run a smaller one.
+            int max = 0;
+            for (android.view.Display.Mode m : d.getSupportedModes()) max = Math.max(max, m.getPhysicalWidth());
+            float k = max > 0 ? (float) d.getMode().getPhysicalWidth() / max : 1f;
+            int r = Math.round(sSpot[2] * k * 1.1f);
+            int size = 2 * r;
+            android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable();
+            g.setShape(android.graphics.drawable.GradientDrawable.OVAL);
+            g.setColor(0xffffffff);
+            android.view.View v = new android.view.View(ctx);
+            v.setBackground(g);
+            android.view.WindowManager.LayoutParams p = new android.view.WindowManager.LayoutParams(size, size,
+                    2015 /* TYPE_SECURE_SYSTEM_OVERLAY */,
+                    android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                            | android.view.WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+                            | android.view.WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+                            | android.view.WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
+                            | android.view.WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
+                    android.graphics.PixelFormat.TRANSLUCENT);
+            p.gravity = android.view.Gravity.TOP | android.view.Gravity.LEFT;
+            p.x = Math.round(sSpot[0] * k) - r;
+            p.y = Math.round(sSpot[1] * k) - r;
+            p.layoutInDisplayCutoutMode = android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS;
+            p.setFitInsetsTypes(0);
+            p.setTitle("OneOSFingerprintCircle");
+            wm.addView(v, p);
+            sCircle = v;
+            Log.i(TAG, "white circle at " + p.x + "," + p.y + " size " + size);
+        } catch (Throwable t) {
+            Log.w(TAG, "white circle not shown", t);
+        } finally {
+            java.util.concurrent.CountDownLatch l = sShown;
+            if (l != null) l.countDown();
+        }
+    }
+
+    private static void hideCircle() {
+        android.view.View v = sCircle;
+        if (v == null) return;
+        sCircle = null;
+        try {
+            v.getContext().getSystemService(android.view.WindowManager.class).removeViewImmediate(v);
+        } catch (Throwable t) {
+            Log.w(TAG, "white circle not removed", t);
+        }
+    }
+
+    /**
+     * The sensor's centre x, y and radius: the place guest_prepare.sh measured from Samsung's sysfs
+     * (/data/system/oneos_udfps, native pixels), else the guest's fingerprint sensor properties. 0.5.75 (S23 FE ColorOS
+     * R3285): the first sensor ColorOS listed still had the Find X9 Ultra's place (540,1636 r130 for 540,2082 r118), so
+     * the circle lit the middle of the screen while ColorOS's own icon sat over the sensor.
+     */
+    private static int[] spot(android.content.Context ctx) {
+        try {
+            java.io.File f = new java.io.File("/data/system/oneos_udfps");
+            if (f.isFile() && f.length() <= 64) {
+                String line;
+                try (java.io.BufferedReader r = new java.io.BufferedReader(new java.io.FileReader(f))) { line = r.readLine(); }
+                String[] p = line == null ? new String[0] : line.trim().split(" +");
+                if (p.length == 3) {
+                    int x = Integer.parseInt(p[0]), y = Integer.parseInt(p[1]), r = Integer.parseInt(p[2]);
+                    if (x > 0 && y > 0 && r > 0 && x <= 10000 && y <= 10000 && r <= 1000) {
+                        Log.i(TAG, "sensor at " + x + "," + y + " radius " + r + " (oneos_udfps)");
+                        return new int[] {x, y, r};
+                    }
+                }
+            }
+        } catch (Throwable t) {
+            Log.w(TAG, "oneos_udfps not read", t);
+        }
+        try {
+            Object fm = ctx.getSystemService("fingerprint");
+            java.util.List<?> props = (java.util.List<?>) fm.getClass().getMethod("getSensorPropertiesInternal").invoke(fm);
+            for (Object p : props) {
+                Object loc = p;
+                try {
+                    loc = p.getClass().getMethod("getLocation").invoke(p);
+                } catch (NoSuchMethodException e) {
+                    // Android 12: the place is on the properties themselves.
+                }
+                int x = loc.getClass().getField("sensorLocationX").getInt(loc);
+                int y = loc.getClass().getField("sensorLocationY").getInt(loc);
+                int r = loc.getClass().getField("sensorRadius").getInt(loc);
+                if (r > 0 && (x > 0 || y > 0)) {
+                    Log.i(TAG, "sensor at " + x + "," + y + " radius " + r);
+                    return new int[] {x, y, r};
+                }
+            }
+            Log.w(TAG, "no in-display sensor location among " + props.size() + " sensors");
+        } catch (Throwable t) {
+            Log.w(TAG, "sensor location not read", t);
+        }
+        return null;
+    }
+
+    private static String prop(String key, String dflt) {
+        try {
+            String v = (String) Class.forName("android.os.SystemProperties").getMethod("get", String.class, String.class)
+                    .invoke(null, key, dflt);
+            return v == null || v.isEmpty() ? dflt : v;
+        } catch (Throwable t) {
+            return dflt;
+        }
     }
 
     private static void recheck() {
@@ -231,6 +442,11 @@ public final class OneOSSehTouch implements Runnable {
         }
     }
 
+    private static synchronized boolean green() {
+        if (sGreenOn < 0) sGreenOn = new File("/data/system/oneos_fp_green").exists() ? 1 : 0;
+        return sGreenOn == 1;
+    }
+
     private static synchronized boolean on() {
         if (sOn < 0) sOn = new File("/data/system/oneos_fp_lhbm").exists() ? 1 : 0;
         return sOn == 1;
@@ -265,9 +481,13 @@ public final class OneOSSehTouch implements Runnable {
         }
     }
 
-    /** The finger down (2) / up (1) through Samsung's HIDL HAL: "screen on" at the down; false when there is none. */
+    /** The finger down (2) / up (1) through Samsung's HIDL HAL: "screen on" and the finger at the down, the finger at the up; false when there is none. */
     private static boolean hidl(int state) {
-        if (state != 2) return true;
+        if (state == 2 && !hidlRequest(HIDL_REQUEST_SCREEN_STATUS, HIDL_SCREEN_ON)) return false;
+        return hidlRequest(HIDL_REQUEST_FINGER, state);
+    }
+
+    private static boolean hidlRequest(int cmd, int param) {
         Object req = null;
         Object reply = null;
         try {
@@ -281,8 +501,8 @@ public final class OneOSSehTouch implements Runnable {
             req = parcel.getConstructor().newInstance();
             parcel.getMethod("writeInterfaceToken", String.class).invoke(req, HIDL_DESC);
             Method i32 = parcel.getMethod("writeInt32", int.class);
-            i32.invoke(req, HIDL_REQUEST_SCREEN_STATUS);
-            i32.invoke(req, HIDL_SCREEN_ON);
+            i32.invoke(req, cmd);
+            i32.invoke(req, param);
             parcel.getMethod("writeInt8Vector", java.util.ArrayList.class).invoke(req, new java.util.ArrayList<Byte>());
             reply = parcel.getConstructor().newInstance();
             Class.forName("android.os.IHwBinder").getMethod("transact", int.class, parcel, parcel, int.class)
@@ -293,7 +513,7 @@ public final class OneOSSehTouch implements Runnable {
         } catch (Throwable t) {
             boolean had = sHidl != null;
             sHidl = null;
-            if (had) Log.w(TAG, "screen status request over HIDL failed", t);
+            if (had) Log.w(TAG, "request " + cmd + " over HIDL failed", t);
             return had;
         } finally {
             try {
