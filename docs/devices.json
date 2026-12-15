@@ -3868,6 +3868,12 @@
           "label": "Pixel 18 (Android 18 Developer Preview, Pixel 7 build)",
           "set": "pixel18-a16",
           "tested": false
+        },
+        {
+          "image": "hyperos-hongkong",
+          "label": "HyperOS 4 Global",
+          "set": "hyper-hk-a16",
+          "tested": false
         }
       ]
     },
@@ -3927,6 +3933,12 @@
           "image": "pixel18-panther",
           "label": "Pixel 18 (Android 18 Developer Preview, Pixel 7 build)",
           "set": "pixel18-a16",
+          "tested": false
+        },
+        {
+          "image": "hyperos-hongkong",
+          "label": "HyperOS 4 Global",
+          "set": "hyper-hk-a16",
           "tested": false
         }
       ]
