@@ -51,6 +51,10 @@ HOLD = START[START.index("# One UI's albums in ColorOS (owner's decision"):
              START.index("# OneOS: pivot_root left")]
 LAUNCH = START[START.index("# One UI's albums (S25 Ultra session 9a5159cc76ee3748): One UI's media/0,\n"):
                START.index('echo "[Pivoted Root] time $($BB date +%T) zygote"')]
+# PR #106 starts the root storage view's waiter (up to 30 min) here; it has its own test
+# (scripts/test-guest-root-storage-view.py), and the final `wait` would block on it.
+assert "\noneos_storage_root_start\n" in LAUNCH, "guest_start.sh no longer calls oneos_storage_root_start in the launch piece"
+LAUNCH = LAUNCH.replace("\noneos_storage_root_start\n", "\n", 1)
 
 # Shared folders (Share my files, full access): the part that binds One UI's folders once the guest's storage is
 # up, and releases the media hold the launch above set for them.
