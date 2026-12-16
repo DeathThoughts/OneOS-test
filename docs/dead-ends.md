@@ -103,3 +103,50 @@ planning and to add to it whenever a new dead end is found.
   vendor that is not running (One UI's is), so they are not merged; an
   overlay keyed on such a prop (Lineage's WifiResTarget) is left out instead
   (same build).
+- Device and Strong Play Integrity (and Play Protect certification) inside the
+  guest: not achievable. The guest's non-Samsung framework (ColorOS, HyperOS)
+  runs on the Samsung kernel, whose SELinux policy has no labels for the
+  guest's services. Enforcing, servicemanager refuses the guest's vold (gvld,
+  default_android_service) and the guest cannot boot, so OneOS keeps SELinux
+  permissive while the guest is up (guest_start.sh: "SELinux is enforcing:
+  servicemanager refuses gvld"). The kernel, and its SELinux state, is shared
+  with One UI, so the guest cannot be enforcing. Google's DroidGuard
+  (gms.unstable) reads the SELinux mode at runtime; permissive is, by
+  inference (Google's checks are not visible), the signal that caps the
+  verdict: it stays at MEETS_BASIC_INTEGRITY and Play Protect shows "Device
+  not certified" (inferred: Google appears to tie certification to Device
+  Integrity). Proven on a Galaxy S23 (dm1q, SM-S911B), ColorOS guest,
+  2026-12-15/16:
+  - Hardware attestation is not the problem: the TEE (KeyMint 2, via RKP:
+    Droid CA3, Droid CA2, Key Attestation CA1) and StrongBox key-attestation
+    chains both verify to Google's root, with the bootloader locked, verified
+    boot green, Samsung boot key, Android 17, patch 2026-10. GMS already sees
+    One UI's own build fingerprint (samsung/dm1qxxx/.../S911BXXUAGZIF) and
+    model SM-S911B, so the software identity matches what the TEE attests.
+  - Play Integrity returned only MEETS_BASIC_INTEGRITY; Play Protect showed
+    "Dispositivo nao certificado". `getenforce` in the guest = Permissive. The
+    owner confirmed that forcing SELinux enforcing kills the guest at once and
+    returns to One UI.
+  - DroidGuard is injected by the guest's Zygisk (GMS, gms.unstable and
+    com.android.vending each show 2 zygisk/vector mappings). Disabling the
+    zygisk_vector module and rebooting the guest did not raise the verdict, so
+    the permissive state, not the injection, is the ceiling. (The guest's
+    /system/xbin/su is also visible to apps, a secondary signal; fixing it
+    would not lift the verdict while SELinux is permissive.)
+  - Routes rejected, do not retry: (1) AlwaysStrong / Tricky Store on One UI:
+    wrong layer (it spoofs hardware attestation, which the guest already
+    passes) and it hooks One UI's keystore, not the guest's own keystore2 or
+    DroidGuard, so it does not carry into the guest. (2) Spoofing
+    /sys/fs/selinux/enforce to 1: DroidGuard is expected to probe SELinux
+    behaviourally, not only through the file (not tested), and the spoof would
+    need per-GMS injection, itself a signal. (3) Per-domain permissive (system enforcing, only the guest's
+    domains permissive, so getenforce reports enforcing): the only theoretical
+    door, but it means changing the SELinux policy shared with One UI (OneOS
+    already disables modules carrying sepolicy.rule for this reason,
+    guest_runtime.sh), so it risks One UI and breaks the rule never to
+    endanger it; huge effort, and su, injection and behavioural signals may
+    still fail it. Not pursued.
+  - Consequence: apps that need only MEETS_BASIC_INTEGRITY work (most apps,
+    most games, most streaming). Apps that require Device or Strong (Google
+    Wallet, some banking apps, a few strict ones) refuse, and OneOS cannot fix
+    that.
