@@ -586,8 +586,9 @@ class SystemsFragment : Fragment() {
         val color = image(com.fahadali.oneos.core.model.SystemFamily.COLOROS, Images.FIND_N6, Images.ID_COLOROS17_TWINTY4C, Images.ID_COLOROS17_PYB110)
         // 0.5.56: Evolution X is in the Pixel family (its data) but has a card of its own, so the Pixel card leaves it out.
         // Android 18 (testing) the same: Pixel family for its data, a card of its own.
-        val pixel = image(com.fahadali.oneos.core.model.SystemFamily.PIXEL, Images.PIXEL_YOGI, Images.ID_EVOX_GARNET, Images.ID_ANDROID18_GSI, Images.ID_PIXEL18_PANTHER)
-        val evox = Images.EVOX_GARNET
+        val pixel = image(com.fahadali.oneos.core.model.SystemFamily.PIXEL, Images.PIXEL_YOGI, Images.ID_EVOX_GARNET, Images.ID_EVOX_TREBLE, Images.ID_ANDROID18_GSI, Images.ID_PIXEL18_PANTHER)
+        // The S23 Treble trial build takes the Evolution X card where the phone offers it (only the base S23 does).
+        val evox = available.firstOrNull { it.id == Images.ID_EVOX_TREBLE } ?: Images.EVOX_GARNET
         val android18 = Images.ANDROID18_GSI
         val pixel18 = Images.PIXEL18_PANTHER
         val infinity = image(com.fahadali.oneos.core.model.SystemFamily.INFINITYX, Images.INFINITYX)
