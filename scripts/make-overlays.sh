@@ -466,7 +466,14 @@ KEY_DIRS=$(python3 -I "$ROOT/switcher/patches/guest_no_vold_keys.py" "$WORK/serv
 # ColorOS forces every brightness through the composer; Android's own choice again (composer where it can, else
 # the lights HAL): MediaTek Galaxy As' composer refuses it (A16 4G R3168, black screen at the slider).
 # patches/coloros_sc_brightness_auto.py prints nothing for an image without the forced call.
-KEY_DIRS="$KEY_DIRS $(python3 -I "$ROOT/switcher/patches/coloros_sc_brightness_auto.py" "$WORK/services")"
+# EvoX Treble's AOSP LocalDisplayDevice has a single quirk-driven call, not
+# ColorOS's forced second call. Its loadDisplayDeviceConfig method is not private.
+# The exact audited donor needs no brightness patch.
+if [ "${IMAGE_SHA%% *}" = e5a0b0c167e3bcbfda2b184a837ac5549145e24661cc87d36a487dee3fcc7993 ]; then
+    echo "EvoX Treble: stock brightness paths retained"
+else
+    KEY_DIRS="$KEY_DIRS $(python3 -I "$ROOT/switcher/patches/coloros_sc_brightness_auto.py" "$WORK/services")"
+fi
 # Skip the host vendor's APEX system services (patches/skip_host_apex_services.py).
 KEY_DIRS="$KEY_DIRS $(python3 -I "$ROOT/switcher/patches/skip_host_apex_services.py" "$WORK/services")"
 # Never let the guest reboot or shut down the shared phone (patches/guest_power_guards.py).
