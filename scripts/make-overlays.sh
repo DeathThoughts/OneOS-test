@@ -371,6 +371,17 @@ BUILDS = [
         "service.incremental.so": "518bbff8bc26c46fefbe82ef1884804ca8d74e03ef379a19829037b8841b3099",
         "crashrecovery-aosp.capex": "cbc4c43512e71b213aaa37538988445c867fa811beaa4cbf313f020e5e049e76",
     }, [("vold", 0xe1af, NAME), ("vold", 0x6262c, TRY_START), ("service.incremental.so", 0x64540, NAME)]),
+    # Evolution X 12.4 treble Vanilla (20261201, CP2A.260605.016): start() takes
+    # "vold" at 0xe290 (adrp/add at 0x66280/0x66284). try_start's tbz w19,#0,+0xd4
+    # at 0x65c6c follows isDeclared("android.system.vold.IVold/default").
+    # IncrementalService looks up "vold" at 0x64501 via adr at 0xc05bc and
+    # adrp/add at 0xc2b18/0xc2b1c. Plain AOSP crashrecovery APEX; RescueParty
+    # isDisabled has the standard four checks (read its dex on the build host).
+    ("Evolution X 12.4 CP2A.260605.016 (treble Vanilla 20261201)", {
+        "vold": "cc6561d96d713a2f18cca06cf4445e198014dff2405b210ce649ea0589ae8921",
+        "service.incremental.so": "03fdc0558874b1396558aa2a424d322895837bb8458b469d44a6a77c5d8b4df7",
+        "crashrecovery-aosp.apex": "17981e6268569ff8e72cd5d7478b2787ddfb5308bf5e4d790617f17bfb137966",
+    }, [("vold", 0xe28f, NAME), ("vold", 0x65c6c, TRY_START), ("service.incremental.so", 0x64500, NAME)]),
     # Android 18 developer preview GSI (gsi_gms_arm64, DP21.261120.006, SDK 37.2, test only): VoldNativeService::start()
     # takes "vold" at 0xe15e (adrp 0xe000 + add 0x15e at 0x6cd30, then String16; the binary's only "\0vold\0", its
     # other references are log tags around 0xab250). try_start's tbz w19, #0 is at 0x6bd20, after isDeclared(
