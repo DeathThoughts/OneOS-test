@@ -1,0 +1,67 @@
+name: Publish experimental S23 EvoX image
+on:
+  push:
+    branches: [port/evox-gsi-s23]
+    paths:
+      - ".github/workflows/publish-evox-s23-experimental.yml"
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: evox-s23-experimental-release
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.repository == 'DeathThoughts/OneOS-test' && github.ref_name == 'port/evox-gsi-s23'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: evox12.4-treble-s23-experimental-20261201
+      TARGET: fcdcff3b3b815bd4b18732c389cb0357f785747d
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: fcdcff3b3b815bd4b18732c389cb0357f785747d
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 49969304772
+          name: evox-gsi-unbooted-image-candidate
+          path: candidate
+      - name: Verify image and prepare assets
+        run: |
+          set -euo pipefail
+          cd candidate
+          test "$(stat -c %s system.raw.gz)" = 1638848574
+          echo '5c1cf63b17b0fea2ef613a8be49923de9220c3467ceb51d7716a1d7a4928eb28  system.raw.gz' | sha256sum -c -
+          gzip -dc system.raw.gz | sha256sum | grep -Fx 'bd03c1e120b80dee3596defee9ae90888f49c979aaf91a10fbf6755f5d4b13c7  -'
+          mkdir -p ../dist
+          mv system.raw.gz ../dist/
+          cd ../dist
+          cp "../app-android/app/src/full/res/drawable-nodpi/os_evox_header.webp" banner.webp
+          sha256sum system.raw.gz banner.webp > SHA256SUMS
+      - name: Publish verified image and banner
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "::error::Release already exists; refusing to modify it automatically."
+            exit 1
+          fi
+          cat > "$RUNNER_TEMP/release-notes.md" <<'NOTES'
+          ![Evolution X](https://raw.githubusercontent.com/DeathThoughts/OneOS-test/fcdcff3b3b815bd4b18732c389cb0357f785747d/app-android/app/src/full/res/drawable-nodpi/os_evox_header.webp)
+          
+          Experimental OneOS guest image for Galaxy S23 (SM-S911 / Snapdragon 8 Gen 2), One UI 9.0.
+          
+          - Evolution X 12.4 Treble, Android 17, Vanilla ARM64 GSI, upstream 2026-12-01.
+          - Download system.raw.gz directly and select it in the compatible OneOS experimental guest manager. Do not flash to device partitions.
+          - Google apps are optional through the OneOS host integration, not bundled in the GSI.
+          - Image size and SHA-256 verified; guest boot and hardware compatibility are NOT yet tested.
+          - Play Integrity not changed or validated.
+          - Source: [Doze-off/EvoX_treble](https://github.com/Doze-off/EvoX_treble/releases/tag/2026-12-01).
+          NOTES
+          gh release create "$TAG" dist/system.raw.gz dist/banner.webp dist/SHA256SUMS --repo "$GITHUB_REPOSITORY" --target "$TARGET" --title "Evolution X 12.4 Treble — Galaxy S23 (Experimental)" --notes-file "$RUNNER_TEMP/release-notes.md" --prerelease --draft --latest=false
+          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false --prerelease --latest=false
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json url,isDraft,isPrerelease,assets

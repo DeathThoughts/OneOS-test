@@ -37,6 +37,12 @@ decode() {
 # Popsicle's guard sites and dex layout were checked on this exact image.
 IMAGE_SHA=$(sha256sum < "$IMG")
 POPSICLE=0
+# The additional biometric writer gate is for this audited donor only.
+ONEOS_EVOX_20261201_BIO_GUARD=0
+if [ "${IMAGE_SHA%% *}" = e5a0b0c167e3bcbfda2b184a837ac5549145e24661cc87d36a487dee3fcc7993 ]; then
+    ONEOS_EVOX_20261201_BIO_GUARD=1
+fi
+export ONEOS_EVOX_20261201_BIO_GUARD
 if [ "${IMAGE_SHA%% *}" = a0d622cff955e907b89bf7691d6d12102587bf9333ad89e92aebee0fe57b12ba ]; then
     POPSICLE=1
 fi
@@ -371,6 +377,17 @@ BUILDS = [
         "service.incremental.so": "518bbff8bc26c46fefbe82ef1884804ca8d74e03ef379a19829037b8841b3099",
         "crashrecovery-aosp.capex": "cbc4c43512e71b213aaa37538988445c867fa811beaa4cbf313f020e5e049e76",
     }, [("vold", 0xe1af, NAME), ("vold", 0x6262c, TRY_START), ("service.incremental.so", 0x64540, NAME)]),
+    # Evolution X 12.4 treble Vanilla (20261201, CP2A.260605.016): start() takes
+    # "vold" at 0xe290 (adrp/add at 0x66280/0x66284). try_start's tbz w19,#0,+0xd4
+    # at 0x65c6c follows isDeclared("android.system.vold.IVold/default").
+    # IncrementalService looks up "vold" at 0x64501 via adr at 0xc05bc and
+    # adrp/add at 0xc2b18/0xc2b1c. Plain AOSP crashrecovery APEX; RescueParty
+    # isDisabled has the standard four checks (read its dex on the build host).
+    ("Evolution X 12.4 CP2A.260605.016 (treble Vanilla 20261201)", {
+        "vold": "cc6561d96d713a2f18cca06cf4445e198014dff2405b210ce649ea0589ae8921",
+        "service.incremental.so": "03fdc0558874b1396558aa2a424d322895837bb8458b469d44a6a77c5d8b4df7",
+        "crashrecovery-aosp.apex": "17981e6268569ff8e72cd5d7478b2787ddfb5308bf5e4d790617f17bfb137966",
+    }, [("vold", 0xe28f, NAME), ("vold", 0x65c6c, TRY_START), ("service.incremental.so", 0x64500, NAME)]),
     # Android 18 developer preview GSI (gsi_gms_arm64, DP21.261120.006, SDK 37.2, test only): VoldNativeService::start()
     # takes "vold" at 0xe15e (adrp 0xe000 + add 0x15e at 0x6cd30, then String16; the binary's only "\0vold\0", its
     # other references are log tags around 0xab250). try_start's tbz w19, #0 is at 0x6bd20, after isDeclared(
@@ -455,7 +472,14 @@ KEY_DIRS=$(python3 -I "$ROOT/switcher/patches/guest_no_vold_keys.py" "$WORK/serv
 # ColorOS forces every brightness through the composer; Android's own choice again (composer where it can, else
 # the lights HAL): MediaTek Galaxy As' composer refuses it (A16 4G R3168, black screen at the slider).
 # patches/coloros_sc_brightness_auto.py prints nothing for an image without the forced call.
-KEY_DIRS="$KEY_DIRS $(python3 -I "$ROOT/switcher/patches/coloros_sc_brightness_auto.py" "$WORK/services")"
+# EvoX Treble's AOSP LocalDisplayDevice has a single quirk-driven call, not
+# ColorOS's forced second call. Its loadDisplayDeviceConfig method is not private.
+# The exact audited donor needs no brightness patch.
+if [ "${IMAGE_SHA%% *}" = e5a0b0c167e3bcbfda2b184a837ac5549145e24661cc87d36a487dee3fcc7993 ]; then
+    echo "EvoX Treble: stock brightness paths retained"
+else
+    KEY_DIRS="$KEY_DIRS $(python3 -I "$ROOT/switcher/patches/coloros_sc_brightness_auto.py" "$WORK/services")"
+fi
 # Skip the host vendor's APEX system services (patches/skip_host_apex_services.py).
 KEY_DIRS="$KEY_DIRS $(python3 -I "$ROOT/switcher/patches/skip_host_apex_services.py" "$WORK/services")"
 # Never let the guest reboot or shut down the shared phone (patches/guest_power_guards.py).

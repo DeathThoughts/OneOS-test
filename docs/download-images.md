@@ -931,6 +931,14 @@ Downloads: each system's own link below (the SourceForge mirror, resumable); all
   - Galaxy S22 (docomo) (SC-51C, SM8450), not tested yet
   - Galaxy S22 Ultra (docomo) (SC-52C, SM8450), not tested yet
 
+## Evolution X 12.4, Treble GSI (S23 trial)
+
+- File: `system.raw.gz` (1.64 GB)
+- SHA-256: `5c1cf63b17b0fea2ef613a8be49923de9220c3467ceb51d7716a1d7a4928eb28`
+- Download: https://github.com/DeathThoughts/OneOS-test/releases/download/evox12.4-treble-s23-experimental-20261201/system.raw.gz
+- Phones:
+  - Galaxy S23 (SM-S911, SM8550), not tested yet
+
 ## Android 18 Developer Preview, Google GSI
 
 - File: `OneOS_Android18_GSI_DP21.img.gz` (2.13 GB)

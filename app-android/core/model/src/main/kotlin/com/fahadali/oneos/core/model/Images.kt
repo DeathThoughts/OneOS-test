@@ -165,6 +165,7 @@ object Images {
     const val ID_ONEUI95 = "oneui95-s948b"
     const val ID_PIXELOS_ONYX = "pixelos17-onyx"
     const val ID_EVOX_GARNET = "evox17-garnet"
+    const val ID_EVOX_TREBLE = "evox17-treble-20261201"
     const val ID_ANDROID18_GSI = "android18-gsi"
     const val ID_PIXEL18_PANTHER = "pixel18-panther"
 
@@ -998,7 +999,32 @@ object Images {
         family = SystemFamily.PIXEL,
     )
 
-    val ALL: List<ImageRef> = listOf(FIND_N6, FIND_X9U_IN_1105, COLOROS17_TWINTY4C, COLOROS17_PYB110, PIXEL_YOGI, PIXEL_KODIAK, PIXEL_KOMODO, INFINITYX, HYPEROS_LHASA, HYPEROS_HONGKONG, HYPEROS_POPSICLE, HYPEROS_MADRID, NOTHING_METROID, NOTHING_ASTEROIDS, OXYGEN16, OXYGEN17_PAD, ORIGINOS7, LINEAGE24, LINEAGE24_DM1Q, ONEUI95, PIXELOS_ONYX, EVOX_GARNET, ANDROID18_GSI, PIXEL18_PANTHER)
+    /** Exact audited Vanilla Treble donor, prepared for the base S23 only. */
+    val EVOX_TREBLE = ImageRef(
+        id = ID_EVOX_TREBLE,
+        label = "Evolution X 12.4, Treble GSI (S23 trial)",
+        shortName = "Treble GSI",
+        name = "Evolution X",
+        variant = "Treble GSI, S23 trial",
+        blurb = "Android 17 Vanilla GSI, experimental on Galaxy S23 / One UI 9.0. Google apps are provided by One UI if enabled. Download system.raw.gz directly from the experimental GitHub release.",
+        downloadUrl = "https://github.com/DeathThoughts/OneOS-test/releases/download/evox12.4-treble-s23-experimental-20261201/system.raw.gz",
+        sdk = 37,
+        buildId = "CP2A.260605.016",
+        gzName = "system.raw.gz",
+        gzBytes = 1_638_848_574L,
+        gzSha256 = "5c1cf63b17b0fea2ef613a8be49923de9220c3467ceb51d7716a1d7a4928eb28",
+        rawBytes = 3_352_383_488L,
+        rawSha256 = "bd03c1e120b80dee3596defee9ae90888f49c979aaf91a10fbf6755f5d4b13c7",
+        testedOn = null,
+        cpuRequired = emptyList(),
+        cpuUsedByApps = emptyList(),
+        googleServices = true,
+        presentsGms = false,
+        family = SystemFamily.PIXEL,
+        mirrorUrlOverride = "https://github.com/DeathThoughts/OneOS-test/releases/download/evox12.4-treble-s23-experimental-20261201/system.raw.gz",
+    )
+
+    val ALL: List<ImageRef> = listOf(FIND_N6, FIND_X9U_IN_1105, COLOROS17_TWINTY4C, COLOROS17_PYB110, PIXEL_YOGI, PIXEL_KODIAK, PIXEL_KOMODO, INFINITYX, HYPEROS_LHASA, HYPEROS_HONGKONG, HYPEROS_POPSICLE, HYPEROS_MADRID, NOTHING_METROID, NOTHING_ASTEROIDS, OXYGEN16, OXYGEN17_PAD, ORIGINOS7, LINEAGE24, LINEAGE24_DM1Q, ONEUI95, PIXELOS_ONYX, EVOX_GARNET, EVOX_TREBLE, ANDROID18_GSI, PIXEL18_PANTHER)
 
     fun byId(id: String, images: List<ImageRef> = ALL): ImageRef? = images.firstOrNull { it.id == id }
 

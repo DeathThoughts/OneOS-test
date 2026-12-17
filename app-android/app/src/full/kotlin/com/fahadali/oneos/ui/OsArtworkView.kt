@@ -28,9 +28,9 @@ class OsArtworkView @JvmOverloads constructor(context: Context, attrs: Attribute
     }
     // 0.5.27: HyperOS 4 Global has its own artwork ("Global" on it), apart from the Xiaomi 18 Fold build's.
     // 0.5.42: ColorOS 17 for tablets is in the OxygenOS family (its data) but shows ColorOS's artwork and header.
-    // 0.5.56: Evolution X (Pixel family for its data) has its own artwork and header.
+    // 0.5.56: Evolution X (Pixel family for its data) has its own artwork and header; the S23 Treble trial build too.
     fun bind(image: ImageRef?) = bindArtwork(if (image?.id == com.fahadali.oneos.core.model.Images.ID_HYPEROS_HONGKONG) R.drawable.os_hyperos_global
-        else if (image?.id == com.fahadali.oneos.core.model.Images.ID_EVOX_GARNET) R.drawable.os_evox
+        else if (image?.id == com.fahadali.oneos.core.model.Images.ID_EVOX_GARNET || image?.id == com.fahadali.oneos.core.model.Images.ID_EVOX_TREBLE) R.drawable.os_evox
         else if (image?.id == com.fahadali.oneos.core.model.Images.ID_ANDROID18_GSI) R.drawable.os_android18
         else if (image?.id == com.fahadali.oneos.core.model.Images.ID_PIXEL18_PANTHER) R.drawable.os_pixel18
         else if (image?.id == com.fahadali.oneos.core.model.Images.ID_OXYGEN17_PAD) R.drawable.os_coloros else when (image?.family) {

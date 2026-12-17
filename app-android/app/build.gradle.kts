@@ -95,6 +95,7 @@ val packageSets: Map<String, Pair<File, List<String>>> = linkedMapOf(
     // cellbroadcast module is left out like Infinity-X's.
     "lineage" to (File(repoRoot, "out/overlays_lineage_r23") to listOf("tethering_payload.img", "cellbroadcast_payload.img")),
     // LineageOS 24, Galaxy S23 build (untested), the base Galaxy S23 only: the lineage set's files for that image, left out alike.
+    "evox-dm1q" to (File(repoRoot, "out/evox-overlays") to listOf("tethering_payload.img", "cellbroadcast_payload.img", "build-info.txt")),
     "lineage-dm1q" to (File(repoRoot, "out/overlays_lineage_dm1q_r1") to listOf("tethering_payload.img", "cellbroadcast_payload.img")),
     "twinity-s23" to (File(repoRoot, "out/overlays_twinity4c_r1") to listOf()),
     "pyb110-s23" to (File(repoRoot, "out/pyb110-overlays") to listOf("tethering_payload.img")),

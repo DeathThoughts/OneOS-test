@@ -49,7 +49,7 @@ STORE_ONLY=0
 FULL=0
 selected() {
     [ "${ONEOS_GUEST_GMS:-1}" = 1 ] && [ "${ONEOS_GUEST_HIDE_GMS:-0}" != 1 ] || return 1
-    if grep -q -E '"set": *"lineage(-dm1q)?"' "$STAGE/session/current.json" 2>/dev/null; then
+    if grep -q -E '"set": *"(lineage(-dm1q)?|evox-dm1q)"' "$STAGE/session/current.json" 2>/dev/null; then
         FULL=1
         return 0
     fi

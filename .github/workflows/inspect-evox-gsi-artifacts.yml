@@ -1,0 +1,29 @@
+name: Verify exact EvoX build artifact metadata
+on:
+  workflow_dispatch:
+  push:
+    branches: [port/evox-gsi-s23]
+    paths: [".github/workflows/inspect-evox-gsi-artifacts.yml"]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  inspect:
+    if: github.repository == 'DeathThoughts/OneOS-test' && github.ref_name == 'port/evox-gsi-s23'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: evox-gsi-unbooted-overlay-candidates
+          github-token: ${{ github.token }}
+          run-id: 49969304772
+          path: overlays
+      - name: Record exact files for package catalog
+        run: |
+          set -euo pipefail
+          cd overlays
+          sha256sum -c guards.txt
+          cat guards.txt
+          for f in *; do
+            printf '%s %s %s\n' "$(sha256sum "$f" | cut -d' ' -f1)" "$(stat -c%s "$f")" "$f"
+          done

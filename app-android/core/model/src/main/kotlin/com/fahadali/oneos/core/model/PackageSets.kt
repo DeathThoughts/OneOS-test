@@ -190,6 +190,7 @@ object PackageSets {
     const val ID_OXYGEN17_PAD = "oxygen17pad"
     const val ID_PIXELOS = "pixelos"
     const val ID_EVOX = "evox"
+    const val ID_EVOX_DM1Q = "evox-dm1q"
     const val ID_ANDROID18 = "android18"
     const val ID_PIXEL18 = "pixel18"
     const val ID_EVOX_A16 = "evox-a16"
@@ -1519,7 +1520,20 @@ object PackageSets {
         approxBytes = 1_074_155_006L,
     )
 
-    val ALL: List<PackageSet> = listOf(N6_GLOBAL_F8, N6_F8U, X9U_IN_1105_SULTRA, PIXEL_F8U, PIXEL_SULTRA, PIXEL_F8, PIXEL9_SULTRA, INFINITYX, HYPER_F8U, HYPER_HK, HYPER_POPSICLE, HYPER_MADRID, NOTHING_F8U, NOTHING_A, OXYGEN16, OXYGEN17_PAD, ORIGINOS, LINEAGE, LINEAGE_DM1Q, TWINTY_S23, PYB110_S23, ONEUI95, ONEUI95_F8, ONEUI95_A16, X9U_IN_1105_A16, NOTHING_A_A16, PIXELOS, EVOX, ANDROID18, PIXEL18, EVOX_A16, PIXEL18_A16, LINEAGE_A16, PIXELOS_A16, INFINITYX_A16, HYPER_HK_A16)
+    /** Built from the exact Treble GSI; immutable server payloads are downloaded by hash. */
+    val EVOX_DM1Q = LINEAGE_DM1Q.copy(
+        id = ID_EVOX_DM1Q,
+        imageId = Images.ID_EVOX_TREBLE,
+        sourceDir = "out/evox-overlays",
+        files = LINEAGE_DM1Q.files.filterNot {
+            it.name in setOf("samcam_a.tar", "samcam_bar.tar", "OneOSPixelDoze.apk",
+                "framework_patched_oneui95.jar", "libcamera_client_patched_oneui95.so")
+        },
+        omitted = listOf(TETHERING, CELLBROADCAST, "build-info.txt"),
+        approxBytes = 425065339L,
+    )
+
+    val ALL: List<PackageSet> = listOf(N6_GLOBAL_F8, N6_F8U, X9U_IN_1105_SULTRA, PIXEL_F8U, PIXEL_SULTRA, PIXEL_F8, PIXEL9_SULTRA, INFINITYX, HYPER_F8U, HYPER_HK, HYPER_POPSICLE, HYPER_MADRID, NOTHING_F8U, NOTHING_A, OXYGEN16, OXYGEN17_PAD, ORIGINOS, LINEAGE, LINEAGE_DM1Q, TWINTY_S23, PYB110_S23, ONEUI95, ONEUI95_F8, ONEUI95_A16, X9U_IN_1105_A16, NOTHING_A_A16, PIXELOS, EVOX, EVOX_DM1Q, ANDROID18, PIXEL18, EVOX_A16, PIXEL18_A16, LINEAGE_A16, PIXELOS_A16, INFINITYX_A16, HYPER_HK_A16)
 
     fun byId(id: String, sets: List<PackageSet> = ALL): PackageSet? = sets.firstOrNull { it.id == id }
 }

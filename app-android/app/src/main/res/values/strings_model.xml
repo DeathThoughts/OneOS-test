@@ -24,6 +24,7 @@
     <string name="image_desc_oneui95_s948b">Samsung\'s One UI 9.5 (Android 17) from the Galaxy S26 Ultra, for phones on One UI 9. With Google apps.</string>
     <string name="image_desc_pixelos17_onyx">PixelOS (Android 17): the Pixel experience with Google\'s apps, built for the Galaxy A series\' CPUs.</string>
     <string name="image_desc_evox17_garnet">Evolution X (Android 17): Pixel style with deep customization, built for the Galaxy A series\' CPUs.</string>
+    <string name="image_desc_evox17_treble_20261201">Android 17 Vanilla GSI, experimental on Galaxy S23 / One UI 9.0. Google apps are provided by One UI if enabled. Download system.raw.gz directly from the experimental GitHub release.</string>
     <string name="image_desc_android18_gsi">Android 18 Developer Preview: Google\'s own build with Google\'s apps. A preview: expect rough edges.</string>
     <string name="image_desc_pixel18_panther">Android 18 Developer Preview with the full Pixel experience, from the Pixel 7\'s build. A preview: expect rough edges.</string>
     <string name="profile_note_profile_vendor_older_title">Older vendor software</string>

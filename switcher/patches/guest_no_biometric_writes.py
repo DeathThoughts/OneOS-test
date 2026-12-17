@@ -53,6 +53,7 @@ import re
 import sys
 
 MARK = "guest_no_biometric_writes"
+EVOX = os.environ.get("ONEOS_EVOX_20261201_BIO_GUARD") == "1"
 PKG = os.path.join("com", "android", "server", "biometrics")
 S = "Lcom/android/server/biometrics/sensors/"
 BASE = S + "BaseClientMonitor;"
@@ -73,7 +74,8 @@ SAY = {
 HEADER = re.compile(r"^\.method (?:protected |public |final )*startHalOperation\(\)V$")
 # enumerateEnrollments is not one: the name must start right after the arrow.
 HAL_WRITE = re.compile(r"^\s*invoke-interface(?:/range)? \{[^}]*\}, Landroid/hardware/biometrics/"
-                       r"(?:fingerprint|face)/ISession;->(?:removeEnrollments|enroll\w*)\(")
+                       r"(?:fingerprint|face)/ISession;->(?:removeEnrollments|enroll\w*)\(|"
+                       r"^\s*invoke-interface(?:/range)? \{[^}]*\}, Lvendor/aospa/biometrics/face/ISenseService;->(?:remove|enroll)\(")
 HIDL_WRITE = re.compile(r"^\s*invoke-interface(?:/range)? \{[^}]*\}, L[\w/]+/IBiometrics(?:Fingerprint|Face);->"
                         r"(?:remove|enroll)\(")
 FINISH = re.compile(r"^\s*invoke-interface \{v\d+, p0, v\d+\}, " + re.escape(CB) +
@@ -213,7 +215,9 @@ def patch(path, rel, cls, tag, kind, what, report):
     if "startHalOperation()V" not in hit:
         fail(f"{rel}: startHalOperation() does not reach ISession's {kind}, unexpected build")
     loose = sorted(s for s in hit if s != "startHalOperation()V" and not {"private", "synthetic"} & set(flags[s]))
-    if loose:
+    if loose and not (EVOX and kind == "enroll" and all(
+            sig in ("doEnroll()V", "doEnroll([B)V") and "final" in flags[sig]
+            for sig in loose)):
         fail(f"{rel}: {', '.join(loose)} reaches ISession's {kind} past startHalOperation(), unexpected build")
     if kind == "remove" and sum(1 for l in body if HAL_WRITE.match(l)) != 1:
         fail(f"{rel}: startHalOperation() does not call removeEnrollments() once")
@@ -238,7 +242,22 @@ def patch(path, rel, cls, tag, kind, what, report):
         j += 1
     if lines[j].lstrip().startswith(".annotation"):
         fail(f"{rel}: unexpected startHalOperation() header")
-    lines[j:j] = block(cls, tag, kind, what, owners.pop(), on_error, report)
+    owner = owners.pop()
+    deny = block(cls, tag, kind, what, owner, on_error, report)
+    if EVOX:
+        # Strip every reachable writer body (including public R8 helpers and
+        # synthetic callbacks); the start gate alone does not cover this shape.
+        # Work backwards so indexes remain valid. Only checked void instance
+        # methods are accepted; preserve the entry's original failure handling.
+        for a, b, mods, sig in reversed(methods(lines)):
+            if sig not in hit:
+                continue
+            if not sig.endswith(")V") or ("static" in mods and "synthetic" not in mods):
+                fail(f"{rel}: unsupported enrollment helper {sig}")
+            lines[a+1:b] = (["    .locals 0", "    return-void", ""] if "synthetic" in mods
+                            else [f"    .locals {need}", ""] + deny)
+    else:
+        lines[j:j] = deny
     return "\n".join(lines)
 
 
@@ -254,8 +273,8 @@ def main(root):
                 if f.endswith(".smali"):
                     files.setdefault(os.path.relpath(os.path.join(sub, f), os.path.join(root, d)), []).append(d)
     found, missing = [], []
-    for modality, name, kind in TARGETS:
-        rel = os.path.join(PKG, "sensors", modality, "aidl", name + ".smali")
+    for modality, name, kind, transport in [(m, n, k, "aidl") for m, n, k in TARGETS] + ([(m, n, k, "sense") for m, n, k in TARGETS if m == "face"] if EVOX else []):
+        rel = os.path.join(PKG, "sensors", modality, transport, name + ".smali")
         dirs = files.get(rel, [])
         if len(dirs) > 1:
             fail(f"{name}.smali found {len(dirs)} times")
@@ -290,7 +309,7 @@ def main(root):
     todo = []
     for modality, name, kind, rel, d in found:
         path = os.path.join(root, d, rel)
-        text = patch(path, rel, f"{S}{modality}/aidl/{name};", name, kind, modality, report)
+        text = patch(path, rel, f"L{rel[:-6]};", name, kind, modality, report)
         if text is None:
             print(f"{name}.startHalOperation: already patched", file=sys.stderr)
         else:

@@ -607,7 +607,8 @@ object Profiles {
         } + ImageChoice(Images.ID_HYPEROS_POPSICLE, PackageSets.ID_HYPER_POPSICLE, tested = false) +
             ImageChoice(Images.ID_HYPEROS_MADRID, PackageSets.ID_HYPER_MADRID, tested = false) +
             ImageChoice(Images.ID_COLOROS17_TWINTY4C, PackageSets.ID_TWINTY_S23, tested = false) +
-            ImageChoice(Images.ID_COLOROS17_PYB110, PackageSets.ID_PYB110_S23, tested = false) + ONEUI95_CHOICE.copy(tested = true),
+            ImageChoice(Images.ID_COLOROS17_PYB110, PackageSets.ID_PYB110_S23, tested = false) +
+            ImageChoice(Images.ID_EVOX_TREBLE, PackageSets.ID_EVOX_DM1Q, tested = false) + ONEUI95_CHOICE.copy(tested = true),
         notes = listOf(EXPECT_NO_START),
     ))
 

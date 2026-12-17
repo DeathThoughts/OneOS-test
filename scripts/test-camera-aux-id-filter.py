@@ -465,6 +465,12 @@ class EvolutionXShape(unittest.TestCase):
         # No gate on the policy register: the filter runs for every caller.
         self.assertNotIn("if-nez v1, :oneos_camera_aux_allowed", text)
 
+    def test_treble_20261201_seven_locals(self):
+        text = self.patched(EVOX.replace(".locals 8", ".locals 7", 1))
+        self.assertIn(".locals 10", text)
+        self.assertIn('const-string v9, "0"', text)
+        self.assertIn("if-eqz v9, :goto_2", text)
+
     def test_refuses_other_continue_label(self):
         with tempfile.TemporaryDirectory() as root:
             d = os.path.join(root, "smali_classes2", "android", "hardware", "camera2")

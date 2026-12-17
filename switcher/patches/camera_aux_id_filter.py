@@ -165,8 +165,8 @@ def patch(root):
     if found:
         if len(found) != 1:
             die(f"Evolution X shouldExposeAuxCamera + Math.min matched {len(found)} times (one expected)")
-        if locals_hits != ["8"]:
-            die(f"Evolution X extractCameraIdListLocked locals are {locals_hits}, expected ['8']")
+        if locals_hits not in (["7"], ["8"]):
+            die(f"Evolution X extractCameraIdListLocked locals are {locals_hits}, expected ['7'] or ['8']")
         e = found[0]
         if not re.search(
             r"    if-eqz " + e.group(1) + r", :cond_\d+\n\n"
@@ -207,7 +207,7 @@ def patch(root):
             "    :oneos_camera_aux_allowed\n"
         )
         body = body.replace(key, key + camera_id)
-        body = body.replace("    .locals 8\n", "    .locals 10\n", 1)
+        body = body.replace(f"    .locals {locals_hits[0]}\n", "    .locals 10\n", 1)
         text = text[:hit.start()] + body + text[hit.end():]
         with open(path, "w", encoding="utf-8", newline="") as output:
             output.write(text)
