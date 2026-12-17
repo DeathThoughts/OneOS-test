@@ -37,6 +37,12 @@ decode() {
 # Popsicle's guard sites and dex layout were checked on this exact image.
 IMAGE_SHA=$(sha256sum < "$IMG")
 POPSICLE=0
+# The additional biometric writer gate is for this audited donor only.
+ONEOS_EVOX_20261201_BIO_GUARD=0
+if [ "${IMAGE_SHA%% *}" = e5a0b0c167e3bcbfda2b184a837ac5549145e24661cc87d36a487dee3fcc7993 ]; then
+    ONEOS_EVOX_20261201_BIO_GUARD=1
+fi
+export ONEOS_EVOX_20261201_BIO_GUARD
 if [ "${IMAGE_SHA%% *}" = a0d622cff955e907b89bf7691d6d12102587bf9333ad89e92aebee0fe57b12ba ]; then
     POPSICLE=1
 fi

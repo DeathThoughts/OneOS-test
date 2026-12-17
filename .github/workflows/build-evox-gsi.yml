@@ -8,6 +8,7 @@ on:
       - ".github/workflows/build-evox-gsi.yml"
       - "scripts/make-overlays.sh"
       - "scripts/validate-evox-gsi.py"
+      - "scripts/prepare-evox-gsi.py"
       - "switcher/patches/**"
 
 concurrency:
@@ -79,6 +80,20 @@ jobs:
             -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 3650 -dname "CN=OneOS EvoX Debug"
           sh scripts/make-overlays.sh out/evox-source/source.img out/evox-overlays 2>&1 | tee out/evox-logs/build.log
           python3 scripts/validate-evox-gsi.py --image out/evox-source/source.img --overlays out/evox-overlays | tee out/evox-logs/validate.log
+      - name: Prepare guest-only image after guards pass
+        run: |
+          set -euo pipefail
+          mkdir -p out/evox-guest
+          python3 scripts/prepare-evox-gsi.py --source out/evox-source/source.img --output out/evox-guest/system.raw 2>&1 | tee out/evox-logs/prepare.log
+          gzip -n -1 out/evox-guest/system.raw
+          (cd out/evox-guest && sha256sum system.raw.gz) | tee out/evox-logs/image-sha256.log
+      - uses: actions/upload-artifact@v4
+        if: success() && steps.build.outcome == 'success'
+        with:
+          name: evox-gsi-unbooted-image-candidate
+          retention-days: 7
+          compression-level: 0
+          path: out/evox-guest/
       - uses: actions/upload-artifact@v4
         if: always()
         with:
