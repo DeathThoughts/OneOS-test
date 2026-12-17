@@ -218,7 +218,7 @@ class ImagesTest {
         // (Nothing's are product/priv-app GmsCore, Phonesky, GooglePartnerSetup, GoogleRestore, ConfigUpdater
         // and system_ext/priv-app GoogleServicesFramework: six folders guest_prepare.sh's patterns cover).
         assertEquals(
-            listOf(n6, xin, pixel, Images.PIXEL_KODIAK, Images.PIXEL_KOMODO, Images.INFINITYX, Images.HYPEROS_HONGKONG, Images.HYPEROS_POPSICLE, Images.HYPEROS_MADRID, Images.NOTHING_METROID, Images.NOTHING_ASTEROIDS, Images.OXYGEN16, Images.OXYGEN17_PAD, Images.ORIGINOS7, Images.LINEAGE24, Images.LINEAGE24_DM1Q, Images.ONEUI95, Images.PIXELOS_ONYX, Images.EVOX_GARNET, Images.ANDROID18_GSI, Images.PIXEL18_PANTHER),
+            listOf(n6, xin, pixel, Images.PIXEL_KODIAK, Images.PIXEL_KOMODO, Images.INFINITYX, Images.HYPEROS_HONGKONG, Images.HYPEROS_POPSICLE, Images.HYPEROS_MADRID, Images.NOTHING_METROID, Images.NOTHING_ASTEROIDS, Images.OXYGEN16, Images.OXYGEN17_PAD, Images.ORIGINOS7, Images.LINEAGE24, Images.LINEAGE24_DM1Q, Images.ONEUI95, Images.PIXELOS_ONYX, Images.EVOX_GARNET, Images.EVOX_TREBLE, Images.ANDROID18_GSI, Images.PIXEL18_PANTHER),
             Images.ALL.filter { it.googleServices },
         )
         // 0.5.06: LineageOS 24 has none of its own: its Google apps are One UI's, laid over the guest at session time
@@ -256,7 +256,7 @@ class ImagesTest {
         assertEquals(SystemFamily.ONEUI, oneui.family)
         // 0.4.73: OriginOS 7 presents the Play services of its own gmssystem payload, as the Pixel images.
         assertEquals(listOf(pixel, Images.PIXEL_KODIAK, Images.PIXEL_KOMODO, Images.INFINITYX, Images.HYPEROS_HONGKONG, Images.HYPEROS_POPSICLE, Images.HYPEROS_MADRID, Images.NOTHING_ASTEROIDS, Images.ORIGINOS7, Images.ONEUI95, Images.PIXELOS_ONYX, Images.EVOX_GARNET, Images.PIXEL18_PANTHER), Images.ALL.filter { it.presentsGms })
-        assertEquals(listOf(n6, xin, Images.NOTHING_METROID, Images.OXYGEN16, Images.OXYGEN17_PAD, Images.LINEAGE24, Images.LINEAGE24_DM1Q, Images.ANDROID18_GSI), Images.ALL.filter { it.gmsHideable })
+        assertEquals(listOf(n6, xin, Images.NOTHING_METROID, Images.OXYGEN16, Images.OXYGEN17_PAD, Images.LINEAGE24, Images.LINEAGE24_DM1Q, Images.EVOX_TREBLE, Images.ANDROID18_GSI), Images.ALL.filter { it.gmsHideable })
         assertTrue(pixel.copy(presentsGms = false).gmsHideable)
         assertEquals(
             listOf(n6, xin, Images.COLOROS17_TWINTY4C, Images.COLOROS17_PYB110, pixel, Images.PIXEL_KODIAK, Images.PIXEL_KOMODO, Images.INFINITYX, Images.HYPEROS_LHASA, Images.HYPEROS_HONGKONG, Images.HYPEROS_POPSICLE, Images.HYPEROS_MADRID, Images.NOTHING_METROID, Images.NOTHING_ASTEROIDS, Images.OXYGEN16,
@@ -486,7 +486,7 @@ class ImagesTest {
             Profiles.S_8850 to listOf(xin, Images.PIXEL_KODIAK, ifx, lineage, hyper, hyperHk, nothing, origin, Images.PIXELOS_ONYX, Images.EVOX_GARNET, Images.PIXEL18_PANTHER, Images.ONEUI95),
             Profiles.S_ULTRA_8650 to listOf(xin, Images.PIXEL_KOMODO, ifx, lineage, hyper, hyperHk, nothing, origin, Images.PIXELOS_ONYX, Images.EVOX_GARNET, Images.PIXEL18_PANTHER, Images.ONEUI95), // 0.4.82
             // The S23's own LineageOS build right before the OnePlus 15 build, on the base S23 only.
-            Profiles.S_8550 to listOf(xin, Images.PIXEL_KOMODO, ifx, Images.LINEAGE24_DM1Q, lineage, hyper, hyperHk, Images.OXYGEN16, nothing, origin, Images.HYPEROS_POPSICLE, Images.HYPEROS_MADRID, Images.COLOROS17_TWINTY4C, Images.COLOROS17_PYB110, Images.PIXELOS_ONYX, Images.EVOX_GARNET, Images.PIXEL18_PANTHER, Images.ONEUI95), // 0.4.82; 0.4.91 OxygenOS 16; 0.5.19 Nothing OS
+            Profiles.S_8550 to listOf(xin, Images.PIXEL_KOMODO, ifx, Images.LINEAGE24_DM1Q, lineage, hyper, hyperHk, Images.OXYGEN16, nothing, origin, Images.HYPEROS_POPSICLE, Images.HYPEROS_MADRID, Images.COLOROS17_TWINTY4C, Images.COLOROS17_PYB110, Images.EVOX_TREBLE, Images.PIXELOS_ONYX, Images.EVOX_GARNET, Images.PIXEL18_PANTHER, Images.ONEUI95), // 0.4.82; 0.4.91 OxygenOS 16; 0.5.19 Nothing OS
             Profiles.S_9945 to listOf(xin, Images.PIXEL_KOMODO, ifx, lineage, hyper, hyperHk, nothing, origin, Images.PIXELOS_ONYX, Images.EVOX_GARNET, Images.PIXEL18_PANTHER, Images.ONEUI95), // 0.4.83
             Profiles.S_PLUS_9945 to listOf(xin, Images.PIXEL_KOMODO, ifx, lineage, hyper, hyperHk, nothing, origin, Images.PIXELOS_ONYX, Images.EVOX_GARNET, Images.PIXEL18_PANTHER, Images.ONEUI95), // 0.4.83
             Profiles.S_FE_9945 to listOf(xin, Images.PIXEL_KOMODO, ifx, lineage, hyper, hyperHk, Images.PIXELOS_ONYX, Images.EVOX_GARNET, Images.PIXEL18_PANTHER, Images.ONEUI95),
