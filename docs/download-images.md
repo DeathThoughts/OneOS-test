@@ -935,7 +935,7 @@ Downloads: each system's own link below (the SourceForge mirror, resumable); all
 
 - File: `system.raw.gz` (1.64 GB)
 - SHA-256: `5c1cf63b17b0fea2ef613a8be49923de9220c3467ceb51d7716a1d7a4928eb28`
-- Download: https://github.com/DeathThoughts/OneOS-test/actions/runs/49969304772/artifacts/17077657364
+- Download: https://github.com/DeathThoughts/OneOS-test/releases/download/evox12.4-treble-s23-experimental-20261201/system.raw.gz
 - Phones:
   - Galaxy S23 (SM-S911, SM8550), not tested yet
 

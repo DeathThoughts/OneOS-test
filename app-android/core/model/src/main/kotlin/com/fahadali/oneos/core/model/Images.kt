@@ -1006,8 +1006,8 @@ object Images {
         shortName = "Treble GSI",
         name = "Evolution X",
         variant = "Treble GSI, S23 trial",
-        blurb = "Android 17 Vanilla GSI, experimental on Galaxy S23 / One UI 9.0. Google apps are provided by One UI if enabled. Download the artifact and extract system.raw.gz.",
-        downloadUrl = "https://github.com/DeathThoughts/OneOS-test/actions/runs/49969304772/artifacts/17077657364",
+        blurb = "Android 17 Vanilla GSI, experimental on Galaxy S23 / One UI 9.0. Google apps are provided by One UI if enabled. Download system.raw.gz directly from the experimental GitHub release.",
+        downloadUrl = "https://github.com/DeathThoughts/OneOS-test/releases/download/evox12.4-treble-s23-experimental-20261201/system.raw.gz",
         sdk = 37,
         buildId = "CP2A.260605.016",
         gzName = "system.raw.gz",
@@ -1021,7 +1021,7 @@ object Images {
         googleServices = true,
         presentsGms = false,
         family = SystemFamily.PIXEL,
-        mirrorUrlOverride = "https://github.com/DeathThoughts/OneOS-test/actions/runs/49969304772/artifacts/17077657364",
+        mirrorUrlOverride = "https://github.com/DeathThoughts/OneOS-test/releases/download/evox12.4-treble-s23-experimental-20261201/system.raw.gz",
     )
 
     val ALL: List<ImageRef> = listOf(FIND_N6, FIND_X9U_IN_1105, COLOROS17_TWINTY4C, COLOROS17_PYB110, PIXEL_YOGI, PIXEL_KODIAK, PIXEL_KOMODO, INFINITYX, HYPEROS_LHASA, HYPEROS_HONGKONG, HYPEROS_POPSICLE, HYPEROS_MADRID, NOTHING_METROID, NOTHING_ASTEROIDS, OXYGEN16, OXYGEN17_PAD, ORIGINOS7, LINEAGE24, LINEAGE24_DM1Q, ONEUI95, PIXELOS_ONYX, EVOX_GARNET, EVOX_TREBLE, ANDROID18_GSI, PIXEL18_PANTHER)
