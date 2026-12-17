@@ -1,0 +1,91 @@
+name: Build experimental S23 EvoX APK
+on:
+  workflow_dispatch:
+  push:
+    branches: [port/evox-gsi-s23]
+    paths:
+      - ".github/workflows/build-evox-s23-apk.yml"
+      - "app-android/**"
+      - "switcher/assets/guest_google.sh"
+permissions:
+  contents: read
+  actions: read
+  packages: read
+jobs:
+  test-apk:
+    if: github.repository == 'DeathThoughts/OneOS-test' && github.ref_name == 'port/evox-gsi-s23'
+    runs-on: ubuntu-latest
+    environment: debug-build
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 49969304772
+          name: evox-gsi-unbooted-overlay-candidates
+          path: out/evox-overlays
+      - name: Reuse the exact signed return app
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          sha=fab32e6817804b30f982d93a96e3a33f13ff2c16f0e84ef3f05fe59eff8e8229
+          gh release download fork-payloads-v1 --repo DeathThoughts/OneOS-test --pattern "$sha" --dir out/evox-overlays
+          mv "out/evox-overlays/$sha" out/evox-overlays/OneOSGuest.apk
+          (cd out/evox-overlays && sha256sum -c ../../app-android/packages/evox-dm1q.sha256)
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Install Android SDK
+        run: |
+          set -eu
+          sdk=${ANDROID_HOME:-${ANDROID_SDK_ROOT:?missing Android SDK}}
+          sdkmanager="$sdk/cmdline-tools/latest/bin/sdkmanager"
+          [ -x "$sdkmanager" ] || sdkmanager=$(ls -d "$sdk"/cmdline-tools/*/bin/sdkmanager | sort -V | tail -n 1)
+          yes | "$sdkmanager" --licenses >/dev/null || true
+          "$sdkmanager" --install "platforms;android-37.0" "build-tools;36.0.0" "platform-tools"
+          echo "ANDROID_HOME=$sdk" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$sdk" >> "$GITHUB_ENV"
+      - name: Restore debug signing key if available
+        env:
+          DEBUG_KEYSTORE_B64: ${{ secrets.DEBUG_KEYSTORE_B64 }}
+        run: |
+          set -eu
+          if [ -n "${DEBUG_KEYSTORE_B64:-}" ]; then
+            ks="$RUNNER_TEMP/oneos-debug.keystore"
+            printf '%s' "$DEBUG_KEYSTORE_B64" | base64 -d > "$ks"
+            chmod 600 "$ks"
+            echo "ONEOS_DEBUG_KEYSTORE=$ks" >> "$GITHUB_ENV"
+          else
+            echo "::warning::One-off debug signer; do not uninstall an existing app just to install this test."
+          fi
+      - uses: gradle/actions/setup-gradle@v5
+      - name: Build guest manager
+        env:
+          GH_PACKAGES_USER: ${{ vars.GH_PACKAGES_USER || github.actor }}
+          GH_PACKAGES_TOKEN: ${{ secrets.GH_PACKAGES_TOKEN || secrets.GITHUB_TOKEN }}
+        run: sh scripts/build-guest-manager.sh debug
+      - name: Test and assemble local-set debug APK
+        working-directory: app-android
+        env:
+          GH_PACKAGES_USER: ${{ vars.GH_PACKAGES_USER || github.actor }}
+          GH_PACKAGES_TOKEN: ${{ secrets.GH_PACKAGES_TOKEN || secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          ./gradlew --console=plain :core:model:test --tests '*PackageSetsTest' --tests '*ApkSeriesTest' --tests '*ImagesTest' --tests '*ProfilesTest'
+          ./gradlew --console=plain :app:assembleFullDebug -Poneos.localSets=evox-dm1q
+      - name: Hash and verify test APK
+        run: |
+          mkdir -p dist
+          cp app-android/app/build/outputs/apk/full/debug/app-full-debug.apk dist/OneOS-EvoX-S23-experimental.apk
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs dist/OneOS-EvoX-S23-experimental.apk
+          (cd dist && sha256sum *.apk > SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: OneOS-EvoX-S23-experimental-APK
+          path: dist/
+          retention-days: 7

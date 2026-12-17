@@ -389,7 +389,7 @@ class ProfilesTest {
             val madrid = ImageChoice(Images.ID_HYPEROS_MADRID, PackageSets.ID_HYPER_MADRID, tested = false)
             val twinity = ImageChoice(Images.ID_COLOROS17_TWINTY4C, PackageSets.ID_TWINTY_S23, tested = false)
             val pyb110 = ImageChoice(Images.ID_COLOROS17_PYB110, PackageSets.ID_PYB110_S23, tested = false)
-            assertEquals(if (p == s23) original.flatMap { if (it.imageId in setOf(Images.ID_FIND_X9U_IN_1105, Images.ID_HYPEROS_HONGKONG)) listOf(it.copy(tested = true)) else if (it == lineage) listOf(lineageS23, it) else listOf(it) } + popsicle + madrid + twinity + pyb110 + px + ev + p18 + oneui.copy(tested = true) else original + px + ev + p18 + oneui, p.choices)
+            assertEquals(if (p == s23) original.flatMap { if (it.imageId in setOf(Images.ID_FIND_X9U_IN_1105, Images.ID_HYPEROS_HONGKONG)) listOf(it.copy(tested = true)) else if (it == lineage) listOf(lineageS23, it) else listOf(it) } + popsicle + madrid + twinity + pyb110 + ImageChoice(Images.ID_EVOX_TREBLE, PackageSets.ID_EVOX_DM1Q, tested = false) + px + ev + p18 + oneui.copy(tested = true) else original + px + ev + p18 + oneui, p.choices)
             if (p == s23Plus) assertEquals(Profiles.S_ULTRA_8550.choices.map { it.copy(tested = false) }, p.choices)
             assertEquals(listOf(Profiles.ID_NOTE_EXPECT_NO_START), p.notes.map { it.id })
             assertEquals(Level.WARN, p.notes.single().level)
@@ -890,7 +890,7 @@ class ProfilesTest {
         assertEquals(profile, Profiles.resolve("SM-S741U", "r14s", "s5e9955").profile)
         assertEquals(FormFactor.BAR, profile.form)
         // PYB110 and LineageOS 24's Galaxy S23 build remain S23-only, OxygenOS Pad is tablet-only, and the preview GSI is an A36 trial.
-        val excluded = setOf(Images.ID_COLOROS17_PYB110, Images.ID_LINEAGE24_DM1Q, Images.ID_OXYGEN17_PAD, Images.ID_ANDROID18_GSI)
+        val excluded = setOf(Images.ID_COLOROS17_PYB110, Images.ID_LINEAGE24_DM1Q, Images.ID_EVOX_TREBLE, Images.ID_OXYGEN17_PAD, Images.ID_ANDROID18_GSI)
         val android17 = Images.ALL.filter { it.sdk == 37 && it.id !in excluded }.map { it.id }.toSet()
         assertEquals(android17, profile.choices.map { it.imageId }.toSet())
         assertEquals(android17.size, profile.choices.size)

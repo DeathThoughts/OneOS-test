@@ -344,6 +344,7 @@ class ImagesTest {
                 SystemFamily.PIXEL, SystemFamily.PIXEL, SystemFamily.PIXEL,
                 SystemFamily.INFINITYX, SystemFamily.HYPEROS, SystemFamily.HYPEROS, SystemFamily.HYPEROS, SystemFamily.HYPEROS, SystemFamily.NOTHING, SystemFamily.NOTHING, SystemFamily.OXYGENOS, SystemFamily.OXYGENOS, SystemFamily.ORIGINOS, SystemFamily.LINEAGE, SystemFamily.LINEAGE, SystemFamily.ONEUI, SystemFamily.PIXELOS, // 0.5.35: PixelOS its own family
                 SystemFamily.PIXEL, // 0.5.56: Evolution X in the Pixel family for the A36 test
+                SystemFamily.PIXEL, // EvoX Treble trial, base S23
                 SystemFamily.PIXEL, // Android 18 Developer Preview (Google's GSI) in the Pixel family for its data
                 SystemFamily.PIXEL, // Android 18 Developer Preview, Pixel 7 build
             ),

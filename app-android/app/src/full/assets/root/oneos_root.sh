@@ -247,7 +247,7 @@ ENV_KEYS="ONEOS_APP ONEOS_PROFILE ONEOS_SPLASH_COMPONENT ONEOS_WALLPAPER_PROBE O
 # ImageRef.gmsHideable): the Find X9 Ultra IN build (again from 0.4.11) and
 # the Find N6 global build (0.4.38). The Pixel images have them too, but their
 # sessions present their own GmsCore, and oneos_switch.sh refuses to hide that.
-IMAGES_GMS="coloros17-findn6 coloros17-findx9u-in-1105 nothingos5-metroid oxygenos16-cph2745 oxygenos17-opd2514 lineage24-infiniti lineage24-dm1q android18-gsi"
+IMAGES_GMS="evox17-treble-20261201 coloros17-findn6 coloros17-findx9u-in-1105 nothingos5-metroid oxygenos16-cph2745 oxygenos17-opd2514 lineage24-infiniti lineage24-dm1q android18-gsi"
 
 # <id>: <model prefix> <codename> <SoC> <form>. Enabled profiles only (the
 # S25 Ultra from 0.3.1, the Galaxy S25 from 0.3.4, the Z Fold7 from 0.4.8,
@@ -681,6 +681,7 @@ profile_set() {
         "s-8550 infinityx41-findx9u") echo infinityx ;;
         "s-8550 lineage24-infiniti") echo lineage ;;
         "s-8550 lineage24-dm1q") echo lineage-dm1q ;;
+        "s-8550 evox17-treble-20261201") echo evox-dm1q ;;
         "s-8550 oneui95-s948b") echo oneui95 ;;
         "s-8550 hyperos-lhasa") echo hyper-f8u ;;
         "s-8550 hyperos-popsicle") echo hyper-popsicle ;;
@@ -1118,6 +1119,7 @@ image_raw() {
         pixel9proxl-komodo) echo "5837496320 2ef2dfe164dc6cac44c574696da474e71a01d9a769eda9c1a265d018c1d45a5c" ;;
         infinityx41-findx9u) echo "6677426176 899ce57a069959b6463263074f35e5aadadeb7bb46f0c0a756d2ba64168545e2" ;;
         lineage24-infiniti) echo "2327068672 f1ce7c1add2dae73c681b29ccb86068864d5f42886bc1c22d249891f3bdf6261" ;;
+        evox17-treble-20261201) echo "3352383488 bd03c1e120b80dee3596defee9ae90888f49c979aaf91a10fbf6755f5d4b13c7" ;;
         lineage24-dm1q) echo "2247540736 7833f28f493d455e8694e0f8028bf4d400e9cc04345165cb0112d7a9db27da45" ;;
         pixelos17-onyx) echo "5046312960 7913053cc74036ad5df18d188c4b47411856e4ea1b2b94389ce567f15489cdf3" ;;
         evox17-garnet) echo "6170165248 1e6b04abd7bfcc6b5bc56171cc17f5f98f70db016f96eaa7118060ece3b8845b" ;;
@@ -1162,6 +1164,7 @@ set_files() {
         pixel9-sultra) echo "$SET_PIXEL OneOSPixelSystemUI.apk OneOSPixelLauncher.apk libcameracompatbilityinfo_patched.so" ;;
         infinityx) echo "$SET_INFINITYX framework_patched_oneui95.jar libcamera_client_patched_oneui95.so SystemUI_glyph.apk" ;;
         lineage) echo "$SET_LINEAGE framework_patched_oneui95.jar libcamera_client_patched_oneui95.so" ;;
+        evox-dm1q) echo "adservices_payload.img appsearch_payload.img art_payload.img bt_payload.img configinfrastructure_payload.img conscrypt_payload.img crashrecovery_payload.img extservices_payload.img framework_patched.jar guards.txt healthfitness_payload.img i18n_payload.img libbootanimation_preapex_patched.so libcamera_client_patched.so mediaprovider_payload.img nfcservices_payload.img ondevicepersonalization_payload.img oneos-apex-requires.txt oneos-telephony.jar oneos-telephony.sha256 OneOSFoldCutout.apk OneOSGuest.apk OneOSPhoneInjection.apk OneOSPixelStatusBar.apk OneOSTabletQs.apk permission_payload.img profiling_payload.img rkpd_payload.img runtime_payload.img sdkext_payload.img service.incremental_patched.so services_patched.jar telephony-common_patched.jar telephonycore_payload.img vold_patched wifi_payload.img" ;;
         lineage-dm1q) echo "$SET_LINEAGEGALAXY framework_patched_oneui95.jar libcamera_client_patched_oneui95.so" ;;
         pixelos) echo "$SET_PIXELOS framework_patched_oneui95.jar libcamera_client_patched_oneui95.so" ;;
         evox) echo "$SET_EVOX framework_patched_oneui95.jar libcamera_client_patched_oneui95.so" ;;
@@ -1207,6 +1210,7 @@ set_image() {
         infinityx) echo infinityx41-findx9u ;;
         lineage) echo lineage24-infiniti ;;
         lineage-dm1q) echo lineage24-dm1q ;;
+        evox-dm1q) echo evox17-treble-20261201 ;;
         pixelos) echo pixelos17-onyx ;;
         evox) echo evox17-garnet ;;
         android18) echo android18-gsi ;;
@@ -1232,7 +1236,7 @@ set_image() {
 image_family() {
     case "$1" in
         coloros17-findn6|coloros17-findx9u|coloros17-findx9u-in|coloros17-findx9u-in-1105|coloros17-twinity4c|coloros17-pyb110) echo coloros ;;
-        pixel11fold-yogi|pixel11pro-kodiak|pixel9proxl-komodo|evox17-garnet|android18-gsi|pixel18-panther) echo pixel ;;
+        pixel11fold-yogi|pixel11pro-kodiak|pixel9proxl-komodo|evox17-garnet|evox17-treble-20261201|android18-gsi|pixel18-panther) echo pixel ;;
         pixelos17-onyx) echo pixelos ;;
         infinityx41-findx9u) echo infinityx ;;
         lineage24-infiniti|lineage24-dm1q) echo lineage ;;
