@@ -40,6 +40,14 @@ class ProfilesTest {
         assertEquals(ImageChoice(image, PackageSets.ID_PYB110_S23, tested = false), Profiles.S_8550.choice(image))
     }
 
+    @Test
+    fun evoxTrebleIsOfferedOnlyOnBaseS23() {
+        val image = Images.ID_EVOX_TREBLE
+        assertEquals(listOf(Profiles.ID_S_8550), Profiles.BUILT_IN.filter { it.choice(image) != null }.map { it.id })
+        assertEquals(ImageChoice(image, PackageSets.ID_EVOX_DM1Q, tested = false), Profiles.S_8550.choice(image))
+        assertTrue(Images.EVOX_TREBLE.googleServices && !Images.EVOX_TREBLE.presentsGms)
+    }
+
     /** LineageOS 24's Galaxy S23 build (dm1q): its overlays are the base S23's, so that phone only, right before the OnePlus 15 build. */
     @Test
     fun lineageS23BuildIsOfferedOnlyOnTheBaseGalaxyS23() {
@@ -428,7 +436,7 @@ class ProfilesTest {
         for (p in offerOrigin) {
             val trials = setOf(
                 Images.ID_HYPEROS_POPSICLE, Images.ID_HYPEROS_MADRID,
-                Images.ID_COLOROS17_TWINTY4C, Images.ID_COLOROS17_PYB110,
+                Images.ID_COLOROS17_TWINTY4C, Images.ID_COLOROS17_PYB110, Images.ID_EVOX_TREBLE,
             )
             val common = p.choices.filterNot { it.imageId in trials || it.imageId in setOf(Images.ID_PIXELOS_ONYX, Images.ID_EVOX_GARNET, Images.ID_PIXEL18_PANTHER) }
             assertEquals(p.id, listOf(Images.ID_ORIGINOS7, Images.ID_ONEUI95), common.takeLast(2).map { it.imageId })

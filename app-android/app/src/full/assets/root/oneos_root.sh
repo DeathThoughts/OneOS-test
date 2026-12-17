@@ -1987,6 +1987,9 @@ do_launch() {
     # The staged image decides the set: the marker's must be that image's on this phone.
     [ -n "$M_SET" ] && [ "$(pair_set "$M_PROFILE" "$M_IMAGE")" = "$M_SET" ] ||
         refuse "the stage holds $M_IMAGE with ${M_SET:-no file set}, not its file set for $M_PROFILE: prepare again"
+    if [ "$M_IMAGE" = evox17-treble-20261201 ]; then
+        [ "$(getprop ro.build.version.oneui)" = 90000 ] || refuse "EvoX Treble trial needs One UI 9.0 (no 9.5 camera ABI built yet)"
+    fi
     [ "$gms" = 0 ] || in_list "$M_IMAGE" "$IMAGES_GMS" || refuse "$M_IMAGE has no Google services a session may hide"
     [ "$mediachip" = 1 ] || [ "$M_IMAGE" = oneui95-s948b ] ||
         refuse "the media chip option is unavailable for this system"
