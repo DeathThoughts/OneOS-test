@@ -1520,7 +1520,7 @@ object PackageSets {
         approxBytes = 1_074_155_006L,
     )
 
-    /** Built from the exact Treble GSI, only in the local debug trial APK. */
+    /** Built from the exact Treble GSI; immutable server payloads are downloaded by hash. */
     val EVOX_DM1Q = LINEAGE_DM1Q.copy(
         id = ID_EVOX_DM1Q,
         imageId = Images.ID_EVOX_TREBLE,

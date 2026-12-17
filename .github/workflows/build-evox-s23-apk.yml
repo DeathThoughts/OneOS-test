@@ -1,4 +1,4 @@
-name: Build experimental S23 EvoX APK
+name: Publish remote EvoX patches and build lightweight S23 APK
 on:
   workflow_dispatch:
   push:
@@ -7,27 +7,45 @@ on:
       - ".github/workflows/build-evox-s23-apk.yml"
       - "app-android/**"
       - "switcher/assets/guest_google.sh"
+      - "scripts/publish-evox-payloads.py"
 permissions:
   contents: read
   actions: read
   packages: read
 jobs:
-  test-apk:
+  publish-payloads:
     if: github.repository == 'DeathThoughts/OneOS-test' && github.ref_name == 'port/evox-gsi-s23'
     runs-on: ubuntu-latest
-    environment: debug-build
-    timeout-minutes: 45
+    permissions:
+      contents: write
+      actions: read
+    concurrency:
+      group: evox-dm1q-payloads-v1
+      cancel-in-progress: false
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
+      - name: Check whether the permanent store is already complete
+        id: preflight
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if python3 scripts/publish-evox-payloads.py --verify-only; then
+            echo "complete=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "complete=false" >> "$GITHUB_OUTPUT"
+          fi
       - uses: actions/download-artifact@v4
+        if: steps.preflight.outputs.complete != 'true'
         with:
           github-token: ${{ github.token }}
           run-id: 49969304772
           name: evox-gsi-unbooted-overlay-candidates
           path: out/evox-overlays
       - name: Reuse the exact signed return app
+        if: steps.preflight.outputs.complete != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -36,6 +54,21 @@ jobs:
           gh release download fork-payloads-v1 --repo DeathThoughts/OneOS-test --pattern "$sha" --dir out/evox-overlays
           mv "out/evox-overlays/$sha" out/evox-overlays/OneOSGuest.apk
           (cd out/evox-overlays && sha256sum -c ../../app-android/packages/evox-dm1q.sha256)
+      - name: Verify and publish hash-pinned remote patches
+        if: steps.preflight.outputs.complete != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/publish-evox-payloads.py out/evox-overlays
+  test-apk:
+    needs: publish-payloads
+    if: github.repository == 'DeathThoughts/OneOS-test' && github.ref_name == 'port/evox-gsi-s23'
+    runs-on: ubuntu-latest
+    environment: debug-build
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
@@ -69,7 +102,7 @@ jobs:
           GH_PACKAGES_USER: ${{ vars.GH_PACKAGES_USER || github.actor }}
           GH_PACKAGES_TOKEN: ${{ secrets.GH_PACKAGES_TOKEN || secrets.GITHUB_TOKEN }}
         run: sh scripts/build-guest-manager.sh debug
-      - name: Test and assemble local-set debug APK
+      - name: Test and assemble remote-set debug APK
         working-directory: app-android
         env:
           GH_PACKAGES_USER: ${{ vars.GH_PACKAGES_USER || github.actor }}
@@ -77,15 +110,28 @@ jobs:
         run: |
           set -euo pipefail
           ./gradlew --console=plain :core:model:test --tests '*PackageSetsTest' --tests '*ApkSeriesTest' --tests '*ImagesTest' --tests '*ProfilesTest'
-          ./gradlew --console=plain :app:assembleFullDebug -Poneos.localSets=evox-dm1q
+          ./gradlew --console=plain :app:assembleFullDebug
       - name: Hash and verify test APK
         run: |
           mkdir -p dist
-          cp app-android/app/build/outputs/apk/full/debug/app-full-debug.apk dist/OneOS-EvoX-S23-experimental.apk
-          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs dist/OneOS-EvoX-S23-experimental.apk
+          cp app-android/app/build/outputs/apk/full/debug/app-full-debug.apk dist/OneOS-EvoX-S23-lightweight.apk
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs dist/OneOS-EvoX-S23-lightweight.apk
           (cd dist && sha256sum *.apk > SHA256SUMS)
+      - name: Verify that all EvoX payloads are remote and not bundled
+        run: |
+          python3 - <<'PY'
+          import pathlib, zipfile
+          apk = pathlib.Path("dist/OneOS-EvoX-S23-lightweight.apk")
+          hashes = [line.split()[0] for line in pathlib.Path("app-android/packages/evox-dm1q.sha256").read_text().splitlines() if line.strip() and not line.startswith("#")]
+          with zipfile.ZipFile(apk) as z:
+              names = set(z.namelist())
+              assert not any("assets/oneos/files/" + sha in names for sha in hashes), "EvoX payload is bundled"
+              remote = z.read("assets/oneos/files/remote.txt").decode()
+              assert all(sha in remote for sha in hashes), "Missing remote patch pin"
+          print("APK size:", apk.stat().st_size)
+          PY
       - uses: actions/upload-artifact@v4
         with:
-          name: OneOS-EvoX-S23-experimental-APK
+          name: OneOS-EvoX-S23-lightweight-APK
           path: dist/
           retention-days: 7
