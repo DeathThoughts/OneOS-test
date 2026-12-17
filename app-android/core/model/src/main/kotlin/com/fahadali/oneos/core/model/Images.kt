@@ -1004,7 +1004,7 @@ object Images {
         id = ID_EVOX_TREBLE,
         label = "Evolution X 12.4, Treble GSI (S23 trial)",
         shortName = "Treble GSI",
-        name = "Evolution X 12.4",
+        name = "Evolution X",
         variant = "Treble GSI, S23 trial",
         blurb = "Android 17 Vanilla GSI, experimental on Galaxy S23 / One UI 9.0. Google apps are provided by One UI if enabled. Download the artifact and extract system.raw.gz.",
         downloadUrl = "https://github.com/DeathThoughts/OneOS-test/actions/runs/49969304772/artifacts/17077657364",

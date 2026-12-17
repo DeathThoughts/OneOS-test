@@ -260,7 +260,7 @@ class ImagesTest {
         assertTrue(pixel.copy(presentsGms = false).gmsHideable)
         assertEquals(
             listOf(n6, xin, Images.COLOROS17_TWINTY4C, Images.COLOROS17_PYB110, pixel, Images.PIXEL_KODIAK, Images.PIXEL_KOMODO, Images.INFINITYX, Images.HYPEROS_LHASA, Images.HYPEROS_HONGKONG, Images.HYPEROS_POPSICLE, Images.HYPEROS_MADRID, Images.NOTHING_METROID, Images.NOTHING_ASTEROIDS, Images.OXYGEN16,
-                Images.OXYGEN17_PAD, Images.ORIGINOS7, Images.LINEAGE24, Images.LINEAGE24_DM1Q, Images.ONEUI95, Images.PIXELOS_ONYX, Images.EVOX_GARNET, Images.ANDROID18_GSI, Images.PIXEL18_PANTHER),
+                Images.OXYGEN17_PAD, Images.ORIGINOS7, Images.LINEAGE24, Images.LINEAGE24_DM1Q, Images.ONEUI95, Images.PIXELOS_ONYX, Images.EVOX_GARNET, Images.EVOX_TREBLE, Images.ANDROID18_GSI, Images.PIXEL18_PANTHER),
             Images.ALL,
         )
         // 0.4.67: OxygenOS 16 is the one SDK 36 image, of its own family; nothing past ARMv8.2 in its core binaries.
